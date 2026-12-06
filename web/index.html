@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="ประมาณอัตราการเต้นของหัวใจจากสีผิวบนใบหน้าด้วยกล้อง ประมวลผลในเครื่องของคุณ งานวิจัยของนักเรียน ไม่ใช่อุปกรณ์การแพทย์">
+  <title>วัดชีพจรจากกล้อง (iPPG)</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%E2%99%A5%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>วัดชีพจรจากกล้อง</h1>
+    <p class="privacy">ภาพจากกล้องประมวลผลในเครื่องของคุณเท่านั้น ไม่มีการส่งภาพหรือข้อมูลออกไปที่ใด</p>
+  </header>
+
+  <main>
+    <div class="notice" role="note">
+      <strong>งานวิจัยของนักเรียน ไม่ใช่อุปกรณ์การแพทย์</strong>
+      ค่าที่ได้เป็นเพียงการประมาณ ห้ามใช้วินิจฉัย รักษา หรือตัดสินใจเรื่องสุขภาพ
+      หากไม่สบายหรือกังวลให้ปรึกษาแพทย์
+    </div>
+
+    <div class="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="canvas" width="640" height="480"></canvas>
+    </div>
+
+    <div class="controls">
+      <button id="start" type="button">เริ่มใช้กล้อง</button>
+      <button id="stop" class="secondary" type="button">หยุด</button>
+      <label class="file">หรือเลือกไฟล์วิดีโอ (.mp4 .webm .avi แบบไม่บีบอัด) <input id="file" type="file" accept="video/*,.avi"></label>
+      <label class="file">ช่วงวัด
+        <select id="window" title="สั้น = ได้ตัวเลขแรกเร็วขึ้น แต่แม่นน้อยลง">
+          <option value="6">6 วินาที (เร็ว แม่นน้อยลง)</option>
+          <option value="8" selected>8 วินาที (แนะนำ)</option>
+          <option value="10">10 วินาที (แม่นที่สุด)</option>
+        </select>
+      </label>
+    </div>
+    <p id="status" class="status" role="status"></p>
+
+    <section class="reading" aria-live="polite">
+      <div id="light" class="light unknown" title="คุณภาพสัญญาณ"></div>
+      <div class="value"><span id="bpm">--</span> <small>ครั้ง/นาที</small></div>
+      <div id="quality" class="quality">รอข้อมูล (ต้องใช้ราว 11 วินาที)</div>
+      <canvas id="trace" width="600" height="90" aria-label="คลื่นชีพจร 5 วินาทีล่าสุด"></canvas>
+    </section>
+
+    <details class="howto" open>
+      <summary>ทำอย่างไรให้วัดได้ดี</summary>
+      <ul>
+        <li>นั่งนิ่งๆ หันหน้าตรงเข้ากล้อง ให้เห็นหน้าผากและแก้มทั้งสองข้าง</li>
+        <li>ใช้แสงสว่างสม่ำเสมอบนใบหน้า หลีกเลี่ยงแสงจากหน้าจอที่กะพริบหรือแสงที่เปลี่ยนตลอดเวลา</li>
+        <li>ปัดผมออกจากหน้าผาก ไม่พูดและไม่ขยับศีรษะ</li>
+        <li>รอราว 11 วินาที (3 วินาทีปรับสีผิว + 8 วินาทีเก็บข้อมูล ตามช่วงวัดที่เลือก) ตัวเลขแรกจึงจะขึ้น ช่วงสั้นกว่าได้เร็วกว่าแต่แม่นน้อยลง</li>
+        <li>ดูไฟคุณภาพ: <b class="dot good">เขียว</b> เชื่อได้มากที่สุด <b class="dot fair">เหลือง</b> อาจคลาดเคลื่อน <b class="dot poor">แดง</b> อย่าเชื่อตัวเลข</li>
+      </ul>
+    </details>
+
+    <details class="howto">
+      <summary>วิธีนี้ทำงานอย่างไร</summary>
+      <p>
+        เลือดที่ไหลในผิวหน้าทำให้สีผิวเปลี่ยนเล็กน้อยทุกครั้งที่หัวใจเต้น กล้องจับความเปลี่ยนแปลงนี้
+        (เทคนิค iPPG) โปรแกรมหาใบหน้า เลือกพิกเซลผิวบนหน้าผากและแก้ม หาสีเฉลี่ยทุกเฟรม แล้วใช้สูตร POS
+        ดึงสัญญาณชีพจร กรองความถี่ 0.6–3.0 เฮิรตซ์ (36–180 ครั้ง/นาที) และหายอดความถี่ที่เด่นที่สุด
+        ทุกขั้นตอนทำในหน้าเว็บนี้ ไม่มีเซิร์ฟเวอร์รับภาพ
+      </p>
+      <p>
+        ไฟคุณภาพคำนวณจากสเปกตรัมของวิดีโอเองว่ายอดชีพจรเด่นแค่ไหนเทียบกับสัญญาณรบกวน
+        เกณฑ์ตั้งจากวิดีโอในห้องปฏิบัติการที่ผู้ถูกวัดนั่งนิ่ง จึงอาจไม่ตรงกับกล้องเว็บแคมหรือสภาพแสงที่บ้านของคุณ
+      </p>
+    </details>
+  </main>
+
+  <footer>
+    โครงงานนักเรียน SCiUS · ไม่เก็บข้อมูลส่วนบุคคล · ไม่ใช่อุปกรณ์การแพทย์ ·
+    ใช้ <a href="vendor/mediapipe/LICENSE">MediaPipe (Apache-2.0)</a> หาตำแหน่งใบหน้า
+    <p id="stats" class="stats"></p>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

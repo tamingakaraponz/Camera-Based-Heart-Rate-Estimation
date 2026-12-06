@@ -1,0 +1,409 @@
+// Web version: camera (or a test video) -> MediaPipe face landmarks -> forehead and cheek
+// polygons -> skin pixels (S3+F2) -> mean skin colour per frame -> every second: POS, band-pass,
+// FFT -> heart rate and signal quality.  Everything runs in this browser tab; no image ever
+// leaves the computer.
+
+// MediaPipe tasks-vision 1.3.0 (Apache-2.0) is served from this site, not a CDN: no third party sees visitors.
+import { FaceLandmarker, FilesetResolver } from "../vendor/mediapipe/vision_bundle.mjs";
+import { LandmarkSmoother, ROI_NAMES, polygonBox, roiPolygons, toPixelPoints } from "./roi.js";
+import { lockCameraSettings, startCamera, stopCamera } from "./camera.js";
+import { AviReader } from "./avi.js";
+import { LiveEstimator } from "./estimator.js";
+import { ChromaHairSkinDetector, REGION_NAMES, cropRegion, measureSkin } from "./skin.js";
+
+const WASM_URL = new URL("../vendor/mediapipe/wasm", import.meta.url).href;
+const MODEL_URL = new URL("../models/face_landmarker.task", import.meta.url).href;
+const LOCK_AFTER_SECONDS = 3;
+const CALIBRATION_SECONDS = 3;
+const ROI_COLOURS = { forehead: "#ffb000", left_cheek: "#00c8ff", right_cheek: "#00c8ff" };
+
+const video = document.getElementById("video");
+const canvas = document.getElementById("canvas");
+const context = canvas.getContext("2d", { willReadFrequently: true });
+const tint = document.createElement("canvas");
+const tintContext = tint.getContext("2d");
+const statusText = document.getElementById("status");
+const statsText = document.getElementById("stats");
+const startButton = document.getElementById("start");
+const fileInput = document.getElementById("file");
+const stopButton = document.getElementById("stop");
+const windowSelect = document.getElementById("window");
+const bpmText = document.getElementById("bpm");
+const qualityText = document.getElementById("quality");
+const lightDot = document.getElementById("light");
+const traceCanvas = document.getElementById("trace");
+const traceContext = traceCanvas.getContext("2d");
+const QUALITY_TEXT = {
+  good: "สัญญาณดี",
+  fair: "สัญญาณพอใช้ ค่าอาจคลาดเคลื่อน",
+  poor: "สัญญาณไม่ดี อย่าเชื่อค่านี้",
+  unknown: "รอข้อมูล",
+};
+const UNAVAILABLE_TEXT = {
+  input_gap: "ภาพขาดช่วง กำลังรอข้อมูลต่อเนื่อง",
+  insufficient_recent_support: "ข้อมูลล่าสุดไม่พอ ลองนั่งนิ่งๆ ให้เห็นหน้าเต็ม",
+};
+
+let fileset = null;
+let landmarker = null;
+let stream = null;
+let smoother = new LandmarkSmoother();
+let skinDetector = new ChromaHairSkinDetector();
+let estimator = new LiveEstimator({ windowSeconds: chosenWindow() });
+let lastSampleTime = -Infinity;
+let lastTimestampMs = -1;
+let running = false;
+let generation = 0; // bumped on every restart so callbacks of an old source stop
+let cameraLockDone = false;
+const timing = { frames: 0, since: performance.now(), detectMs: 0, skinMs: 0 };
+
+/** Analysis window picked on the page (seconds). Shorter = first number sooner but less accurate. */
+function chosenWindow() {
+  return Number(windowSelect?.value) || 8;
+}
+
+function waitText() {
+  return `รอข้อมูล (ต้องใช้ราว ${CALIBRATION_SECONDS + chosenWindow()} วินาที)`;
+}
+
+function setStatus(message) {
+  statusText.textContent = message;
+}
+
+async function createLandmarker() {
+  if (landmarker) return landmarker;
+  setStatus("กำลังโหลดโมเดลหาใบหน้า...");
+  fileset ??= await FilesetResolver.forVisionTasks(WASM_URL);
+  // Same settings as the Python tracker (IPPGConfig): one face, 0.5 confidences, VIDEO mode.
+  landmarker = await FaceLandmarker.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: MODEL_URL, delegate: "CPU" },
+    runningMode: "VIDEO",
+    numFaces: 1,
+    minFaceDetectionConfidence: 0.5,
+    minFacePresenceConfidence: 0.5,
+    minTrackingConfidence: 0.5,
+    outputFaceBlendshapes: false,
+    outputFacialTransformationMatrixes: false,
+  });
+  return landmarker;
+}
+
+/** One frame -> polygons (or null when no face). Timestamps must keep increasing. */
+export function detectRegions(source, width, height, timestampMs) {
+  const stamp = Math.max(Math.round(timestampMs), lastTimestampMs + 1);
+  lastTimestampMs = stamp;
+  const begun = performance.now();
+  const result = landmarker.detectForVideo(source, stamp);
+  timing.detectMs = performance.now() - begun;
+  if (!result.faceLandmarks?.length) {
+    smoother.reset();
+    return null;
+  }
+  const smoothed = smoother.update(toPixelPoints(result.faceLandmarks[0], width, height));
+  return roiPolygons(smoothed);
+}
+
+/** Cut the three regions out of the frame on the canvas and measure the skin colour. */
+export function measureFrame(polygons, timeSeconds) {
+  const begun = performance.now();
+  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+  const regions = {};
+  for (const name of REGION_NAMES) regions[name] = cropRegion(data, canvas.width, canvas.height, polygons[name]);
+  const result = measureSkin(regions, skinDetector, timeSeconds);
+  timing.skinMs = performance.now() - begun;
+  return { ...result, regions };
+}
+
+/** Tint the pixels that count as skin (what the measurement really uses). */
+function drawSkin(measurement) {
+  if (!measurement.parts) return;
+  REGION_NAMES.forEach((name, index) => {
+    const region = measurement.regions[name];
+    const { mask } = measurement.parts[index];
+    const image = tintContext.createImageData(region.width, region.height);
+    for (let i = 0; i < mask.length; i += 1) {
+      if (mask[i]) image.data.set([0, 220, 120, 150], 4 * i);
+    }
+    tint.width = region.width;
+    tint.height = region.height;
+    tintContext.putImageData(image, 0, 0);
+    context.drawImage(tint, region.box[0], region.box[1]);
+  });
+}
+
+function drawFrame() {
+  context.drawImage(video, 0, 0, canvas.width, canvas.height);
+}
+
+function draw(polygons, measurement = null) {
+  if (!polygons) return;
+  if (measurement) drawSkin(measurement);
+  for (const name of ROI_NAMES) {
+    const polygon = polygons[name];
+    context.beginPath();
+    polygon.forEach(([x, y], index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
+    context.closePath();
+    context.fillStyle = `${ROI_COLOURS[name]}33`;
+    context.strokeStyle = ROI_COLOURS[name];
+    context.lineWidth = 2;
+    context.fill();
+    context.stroke();
+  }
+}
+
+/** Feed one frame to the estimator; draw a new reading when one is due (about once a second). */
+function feedEstimator(timeSeconds, rgb) {
+  if (!(timeSeconds > lastSampleTime)) return; // a player can report the same frame twice
+  lastSampleTime = timeSeconds;
+  const reading = estimator.push(timeSeconds, rgb);
+  if (reading) showReading(reading);
+  return reading;
+}
+
+function showReading(reading) {
+  const estimated = reading.status === "estimated";
+  bpmText.textContent = estimated ? String(Math.round(reading.bpm)) : "--";
+  lightDot.className = `light ${reading.quality}`;
+  qualityText.textContent = estimated
+    ? `${QUALITY_TEXT[reading.quality]} (SNR ${reading.snrDb.toFixed(1)} dB)`
+    : reading.status === "collecting" ? `กำลังเก็บข้อมูล ${estimator.windowSeconds} วินาทีแรก` : (UNAVAILABLE_TEXT[reading.reason] ?? "ยังวัดไม่ได้");
+  drawTrace(estimated ? reading.pulse : null);
+}
+
+function drawTrace(pulse) {
+  const { width, height } = traceCanvas;
+  traceContext.clearRect(0, 0, width, height);
+  if (!pulse) return;
+  const recent = pulse.slice(-150); // last 5 s at 30 FPS
+  const low = Math.min(...recent);
+  const span = Math.max(...recent) - low || 1;
+  traceContext.beginPath();
+  recent.forEach((value, i) => {
+    const x = (i / (recent.length - 1)) * width;
+    const y = height - 8 - ((value - low) / span) * (height - 16);
+    if (i) traceContext.lineTo(x, y);
+    else traceContext.moveTo(x, y);
+  });
+  traceContext.strokeStyle = "#d6336c";
+  traceContext.lineWidth = 2;
+  traceContext.stroke();
+}
+
+function updateStats() {
+  timing.frames += 1;
+  const elapsed = (performance.now() - timing.since) / 1000;
+  if (elapsed >= 1) {
+    statsText.textContent = `${(timing.frames / elapsed).toFixed(1)} fps · หาใบหน้า ${timing.detectMs.toFixed(1)} ms · เลือกผิว ${timing.skinMs.toFixed(1)} ms ต่อเฟรม · ${canvas.width}×${canvas.height}`;
+    timing.frames = 0;
+    timing.since = performance.now();
+  }
+}
+
+/** Everything done for one picture that is already on the canvas: face, skin, estimator, drawing. */
+function processFrame(source, clock, timestampMs) {
+  const polygons = detectRegions(source, canvas.width, canvas.height, timestampMs);
+  let measurement = null;
+  if (polygons) {
+    measurement = measureFrame(polygons, clock);
+    setStatus(measurement.status === "calibrating"
+      ? `${measurement.message} ${Math.round(100 * skinDetector.progress(clock))}%`
+      : measurement.message);
+  } else {
+    setStatus("ไม่เจอใบหน้า มองกล้องตรงๆ");
+  }
+  feedEstimator(clock, measurement?.rgb ?? null);
+  draw(polygons, measurement);
+  updateStats();
+}
+
+function onFrame(now, metadata, runId) {
+  if (!running || runId !== generation) return;
+  const fromFile = !stream;
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  drawFrame();
+  processFrame(video, fromFile ? metadata.mediaTime : now / 1000, fromFile ? metadata.mediaTime * 1000 : now);
+  if (!fromFile && !cameraLockDone && metadata.mediaTime >= LOCK_AFTER_SECONDS) {
+    cameraLockDone = true;
+    lockCameraSettings(stream.getVideoTracks()[0])
+      .then((locked) => console.info("camera locked:", locked))
+      .catch((error) => console.warn("camera lock failed:", error));
+  }
+  video.requestVideoFrameCallback((n, m) => onFrame(n, m, runId));
+}
+
+// A fresh landmarker per run, like Python's new tracker per video: MediaPipe remembers
+// the last timestamp internally and refuses a new source whose clock starts at 0 again.
+function resetTracking() {
+  generation += 1;
+  landmarker?.close();
+  landmarker = null;
+  smoother = new LandmarkSmoother();
+  skinDetector = new ChromaHairSkinDetector();
+  estimator = new LiveEstimator({ windowSeconds: chosenWindow() });
+  lastSampleTime = -Infinity;
+  bpmText.textContent = "--";
+  lightDot.className = "light unknown";
+  qualityText.textContent = waitText();
+  drawTrace(null);
+  lastTimestampMs = -1;
+  cameraLockDone = false;
+}
+
+async function run(startSource) {
+  running = false;
+  stopCamera(stream);
+  stream = null;
+  resetTracking();
+  try {
+    await createLandmarker();
+    stream = await startSource();
+    running = true;
+    document.body.classList.add("live");
+    document.body.classList.toggle("mirrored", Boolean(stream));
+    setStatus("กำลังหาใบหน้า...");
+    const runId = generation;
+    video.requestVideoFrameCallback((n, m) => onFrame(n, m, runId));
+  } catch (error) {
+    console.error(error);
+    setStatus(explainStartError(error));
+  }
+}
+
+/**
+ * An uncompressed .avi (the research dataset format) cannot be played by a browser, so its frames
+ * are read one by one and run through exactly the same steps as camera frames.  Time comes from
+ * the frame number, so the speed of this computer does not change the result.
+ */
+async function runAvi(file) {
+  running = false;
+  stopCamera(stream);
+  stream = null;
+  video.pause();
+  resetTracking();
+  try {
+    await createLandmarker();
+    setStatus("กำลังอ่านไฟล์ AVI...");
+    const reader = await AviReader.open(file);
+    const runId = generation;
+    canvas.width = reader.width;
+    canvas.height = reader.height;
+    running = true;
+    document.body.classList.add("live");
+    document.body.classList.remove("mirrored");
+    for (let k = 0; k < reader.frameCount; k += 1) {
+      if (!running || runId !== generation) return;
+      const rgba = await reader.readRgba(k);
+      context.putImageData(new ImageData(rgba, reader.width, reader.height), 0, 0);
+      processFrame(canvas, k / reader.fps, (k / reader.fps) * 1000);
+      await new Promise((resolve) => setTimeout(resolve, 0)); // let the page repaint and the Stop button work
+    }
+    running = false;
+    setStatus(`ประมวลผลไฟล์ครบ ${reader.frameCount} เฟรมแล้ว`);
+  } catch (error) {
+    console.error(error);
+    running = false;
+    setStatus(error?.name === "AviError" || error?.constructor?.name === "AviError" ? error.message : explainStartError(error));
+  }
+}
+
+function explainStartError(error) {
+  if (error?.name === "NotAllowedError") return "ไม่ได้รับอนุญาตให้ใช้กล้อง กดอนุญาตที่แถบที่อยู่ของเบราว์เซอร์ แล้วลองใหม่";
+  if (error?.name === "NotFoundError") return "ไม่พบกล้องในเครื่องนี้";
+  if (error?.name === "NotReadableError") return "กล้องถูกโปรแกรมอื่นใช้อยู่ ปิดโปรแกรมนั้นแล้วลองใหม่";
+  return `เริ่มไม่ได้: ${error?.message ?? error}`;
+}
+
+async function playUrl(url) {
+  video.srcObject = null;
+  video.src = url;
+  video.muted = true;
+  video.loop = false;
+  await video.play();
+  return null;
+}
+
+startButton.addEventListener("click", () => run(async () => (await startCamera(video)).stream));
+stopButton.addEventListener("click", () => {
+  running = false;
+  generation += 1;
+  stopCamera(stream);
+  stream = null;
+  video.pause();
+  document.body.classList.remove("live");
+  setStatus("หยุดแล้ว กล้องปิดแล้ว");
+});
+fileInput.addEventListener("change", () => {
+  const file = fileInput.files?.[0];
+  if (!file) return;
+  if (/\.avi$/i.test(file.name)) runAvi(file);
+  else run(() => playUrl(URL.createObjectURL(file)));
+});
+// Changing the window while something runs would mix two window lengths: start again instead.
+windowSelect?.addEventListener("change", () => {
+  if (running) {
+    running = false;
+    generation += 1;
+    document.body.classList.remove("live");
+    setStatus("เปลี่ยนความยาวช่วงวัดแล้ว กดเริ่มใหม่หรือเลือกไฟล์อีกครั้ง");
+  }
+  resetTracking();
+});
+
+// Local testing only (localhost): ?video=/path/on/this/server.webm plays a same-origin file.
+const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+const testVideo = new URLSearchParams(location.search).get("video");
+if (isLocal && testVideo && testVideo.startsWith("/") && !testVideo.startsWith("//")) {
+  run(() => playUrl(testVideo));
+}
+
+/**
+ * Debug helper (used to compare with Python): play a same-origin video slowly and process every
+ * decoded frame through the same code as the live page.  Frames are identified by the player's
+ * presentation time (mediaTime * fps), so a skipped frame shows up as a hole instead of a shift.
+ * Seeking (currentTime = ...) is NOT used: it can land on the nearest keyframe and return
+ * the same picture again and again.
+ */
+async function playVideo(url, fps, maxFrames, rate = 0.5) {
+  running = false;
+  stopCamera(stream);
+  stream = null;
+  resetTracking();
+  await createLandmarker();
+  const runId = generation;
+  video.srcObject = null;
+  video.src = url;
+  video.muted = true;
+  video.playbackRate = rate;
+  await new Promise((resolve) => video.addEventListener("loadeddata", resolve, { once: true }));
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const frames = new Array(maxFrames).fill(null);
+  let seen = 0;
+  let duplicates = 0;
+  await new Promise((resolve) => {
+    const onVideoFrame = (now, metadata) => {
+      if (runId !== generation) return resolve();
+      const k = Math.round(metadata.mediaTime * fps);
+      if (k >= maxFrames) return resolve();
+      if (frames[k]) duplicates += 1;
+      drawFrame();
+      const polygons = detectRegions(video, canvas.width, canvas.height, metadata.mediaTime * 1000);
+      const measurement = polygons ? measureFrame(polygons, (k + 1) / fps) : null;
+      feedEstimator((k + 1) / fps, measurement?.rgb ?? null);
+      draw(polygons, measurement);
+      frames[k] = { polygons, status: measurement ? measurement.status : "face_missing", rgb: measurement?.rgb ?? null,
+                    counts: measurement?.parts?.map((part) => part.count) ?? null };
+      seen += 1;
+      video.requestVideoFrameCallback(onVideoFrame);
+    };
+    video.addEventListener("ended", () => resolve(), { once: true });
+    video.requestVideoFrameCallback(onVideoFrame);
+    video.play();
+  });
+  video.pause();
+  return { frames, seen, duplicates, missing: frames.filter((f) => f === null).length };
+}
+
+window.ippgDebug = { runAvi, playVideo, polygonBox, getReference: () => skinDetector.reference, getEstimator: () => estimator };
+setStatus("กด \"เริ่มใช้กล้อง\" หรือเลือกไฟล์วิดีโอ");

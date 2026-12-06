@@ -10,7 +10,7 @@ must have amplitude in column A and timestamps in seconds in column B of its
 first sheet. Source files are read only; saving a PNG/JSON is optional.
 
 Method: preserve the existing iPPG filter (order 6) and cPPG benchmark filter
-(order 3), both 0.6-2.0 Hz by default. Interpolate cPPG onto the common video
+(order 3), both 0.6-3.0 Hz by default. Interpolate cPPG onto the common video
 grid and independently Z-score over the full overlap, then sample five times.
 No automatic lag correction, polarity flip, or best-matching segment search.
 Matching relative start times does NOT verify hardware synchronization.

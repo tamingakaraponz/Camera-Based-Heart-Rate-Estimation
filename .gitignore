@@ -64,3 +64,7 @@ ippg/tests/Cppg_measure
 
 # ===== Legacy code (kept locally, not published) =====
 ippg/legacy/
+
+# The web demo needs its own face model (the root "models/" rule above must not hide it)
+!web/models/
+!web/models/**

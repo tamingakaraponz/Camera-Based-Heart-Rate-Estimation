@@ -57,7 +57,7 @@ def main():
     metrics = {
         "video": str(video), "contact": str(contact),
         "time_assumption": "Common recording start; no lag correction or polarity flip",
-        "bandpass_hz": [0.6, 2.0], "filter_orders": {"ippg": 6, "cppg": 3},
+        "bandpass_hz": [config.forehead_low_hz, config.forehead_high_hz], "filter_orders": {"ippg": 6, "cppg": 3},
         "normalization": "Each waveform z-scored over full common interval",
         "common_start_s": float(t[0]), "common_end_s": float(t[-1]),
         "common_samples": len(t), "video_fps": signals.fps,
@@ -82,7 +82,7 @@ def main():
     gs = fig.add_gridspec(3, 1, height_ratios=[1, 1.35, 0.95])
     ax1, ax2, ax3 = [fig.add_subplot(gs[i]) for i in range(3)]
     fig.suptitle("iPPG vs contact PPG | recording 11\n"
-                 "POS + none; band-pass 0.6-2.0 Hz; independently Z-scored",
+                 "POS + none; band-pass 0.6-3.0 Hz; independently Z-scored",
                  fontsize=16)
     for ax in (ax1, ax2):
         ax.plot(t, ip, color=blue, lw=1.6, label="iPPG (POS)")

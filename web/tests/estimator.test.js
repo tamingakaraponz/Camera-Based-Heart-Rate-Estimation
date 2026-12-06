@@ -1,0 +1,75 @@
+// Synthetic checks of the estimator that need no golden files.  Run: node --test web/tests/estimator.test.js
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { LiveEstimator } from "../js/estimator.js";
+import { qualityLevel, selfSnrDb } from "../js/signal.js";
+
+function synthetic(bpm, seconds, fps = 30, noise = 0) {
+  let seed = 1;
+  const rand = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296 - 0.5) * 2;
+  const frames = [];
+  for (let i = 1; i < seconds * fps; i += 1) {
+    const t = i / fps;
+    const pulse = Math.sin((2 * Math.PI * bpm / 60) * t);
+    const k = [0.33, 0.77, 0.53];
+    frames.push([t, [180, 120, 100].map((base, c) => base * (1 + 0.004 * pulse * k[c]) + noise * rand())]);
+  }
+  return frames;
+}
+
+function run(frames, estimator = new LiveEstimator()) {
+  return frames.map(([t, rgb]) => estimator.push(t, rgb)).filter(Boolean);
+}
+
+test("finds 72 BPM after a full window, one reading per second", () => {
+  const readings = run(synthetic(72, 15, 30, 0.05));
+  assert.ok(readings.every((r) => r.status !== "estimated" || r.timeS > 9.5));
+  const good = readings.filter((r) => r.status === "estimated");
+  assert.ok(good.length >= 4);
+  for (const r of good) {
+    assert.ok(Math.abs(r.bpm - 72) <= 6, `bpm ${r.bpm}`);
+    assert.ok(r.snrDb > 0);
+    assert.ok(r.pulse.length > 250);
+  }
+  const gaps = readings.slice(1).map((r, i) => r.timeS - readings[i].timeS);
+  assert.ok(gaps.every((g) => Math.abs(g - 1) < 1 / 30 + 1e-9));
+});
+
+test("a camera running at 25 FPS is resampled to 30", () => {
+  const good = run(synthetic(90, 15, 25, 0.05)).filter((r) => r.status === "estimated");
+  assert.ok(good.length >= 4);
+  assert.ok(Math.abs(good.at(-1).bpm - 90) <= 6);
+  const g = good.at(-1).stages.grid; // uniform 1/30 s steps whatever the camera did
+  assert.ok(g.length >= 298 && g.length <= 301);
+  assert.ok(Math.abs(g[1] - g[0] - 1 / 30) < 1e-12);
+});
+
+test("frames without a face give no estimate; a gap longer than 0.5 s is reported", () => {
+  const none = run(synthetic(72, 14).map(([t]) => [t, null]));
+  assert.ok(none.every((r) => r.status !== "estimated"));
+  const frames = synthetic(72, 16).filter(([t]) => t < 12 || t > 12.8);
+  const readings = run(frames);
+  const gapped = readings.find((r) => r.timeS > 13 && r.timeS < 15);
+  assert.equal(gapped.status, "unavailable");
+  assert.equal(gapped.reason, "input_gap");
+});
+
+test("time must increase; reset clears the history", () => {
+  const estimator = new LiveEstimator();
+  estimator.push(1, [1, 1, 1]);
+  assert.throws(() => estimator.push(1, [1, 1, 1]));
+  estimator.reset();
+  estimator.push(0.5, [1, 1, 1]);
+  assert.equal(estimator.items.length, 1);
+});
+
+test("self-SNR and quality light follow the thresholds", () => {
+  const f = Float64Array.from({ length: 501 }, (_, i) => i * 0.01);
+  const clean = f.map((_, i) => (Math.abs(f[i] - 1.2) < 1e-9 ? 1 : 1e-4));
+  const [snr, peak] = selfSnrDb(f, clean);
+  assert.ok(snr > 10 && Math.abs(peak - 1.2) < 1e-9);
+  assert.ok(selfSnrDb(f, new Float64Array(501).fill(1))[0] < -5);
+  assert.ok(Number.isNaN(selfSnrDb(f, new Float64Array(501))[0]));
+  assert.deepEqual([5, 0, -1, -2, -2.1, NaN, null, Infinity].map(qualityLevel), ["good", "good", "fair", "fair", "poor", "unknown", "unknown", "good"]);
+});

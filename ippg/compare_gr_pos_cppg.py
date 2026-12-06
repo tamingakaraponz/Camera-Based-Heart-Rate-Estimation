@@ -13,7 +13,7 @@ first sheet, column A = amplitude, column B = timestamps in seconds.
 
 RGB is extracted once, shared by all three methods. All use the same order-6
 band-pass filter; cPPG uses the existing benchmark's order-3 filter. All use
-0.6-2.0 Hz by default. Each pulse is Z-scored over the SAME full overlap.
+0.6-3.0 Hz by default. Each pulse is Z-scored over the SAME full overlap.
 There is no background correction, time-lag fitting, or automatic sign flip.
 
 Chart contract: three stacked line panels, shared time and amplitude scales;

@@ -1,0 +1,75 @@
+// Collect one mean skin colour per frame and re-analyse the last 10 s once per second.
+// Mirrors LiveEstimator (ippg/live_monitor.py) and the window rules of evaluate()
+// (ippg/replay_realtime.py) with the web settings: fixed 30 FPS, no DWT.
+// No DOM: runs in Node for tests.
+
+import { SignalError, analyseWindow } from "./signal.js";
+
+export const WINDOW_SECONDS = 10;
+export const UPDATE_SECONDS = 1;
+export const MAX_GAP_SECONDS = 0.5;
+export const ANALYSIS_FPS = 30;
+
+export class LiveEstimator {
+  constructor({ windowSeconds = WINDOW_SECONDS, updateSeconds = UPDATE_SECONDS, maxGapSeconds = MAX_GAP_SECONDS, fps = ANALYSIS_FPS } = {}) {
+    this.windowSeconds = windowSeconds;
+    this.updateSeconds = updateSeconds;
+    this.maxGapSeconds = maxGapSeconds;
+    this.fps = fps;
+    this.reset();
+  }
+
+  reset() {
+    this.items = []; // {t, rgb | null}
+    this.lastTime = -Infinity;
+    this.firstValidTime = null;
+    this.nextUpdate = null;
+    this.latest = null;
+  }
+
+  /** Add one frame (rgb null when unusable). Returns a new reading once per update interval, else null. */
+  push(timeS, rgb) {
+    if (!Number.isFinite(timeS) || timeS <= this.lastTime) throw new Error("Observations must have strictly increasing finite times");
+    this.lastTime = timeS;
+    if (rgb && this.firstValidTime === null) this.firstValidTime = timeS;
+    this.items.push({ t: timeS, rgb });
+    while (this.items.length && this.items[0].t <= timeS - this.windowSeconds) this.items.shift();
+
+    if (this.nextUpdate === null) this.nextUpdate = timeS + this.updateSeconds;
+    if (timeS + 1e-9 < this.nextUpdate) return null;
+    this.nextUpdate = timeS + this.updateSeconds;
+    this.latest = this.evaluate(timeS);
+    return this.latest;
+  }
+
+  evaluate(now) {
+    const { fps, windowSeconds } = this;
+    const reading = { timeS: now, status: "collecting", reason: "insufficient_history", bpm: null, snrDb: null,
+                      quality: "unknown", fps, pulse: null, frequencies: null, power: null };
+    const valid = this.items.filter((o) => o.rgb && now - windowSeconds < o.t && o.t <= now + 1e-9);
+    if (this.firstValidTime !== null && now - this.firstValidTime >= windowSeconds - 1 / fps - 1e-8) {
+      reading.status = "unavailable";
+      reading.reason = "insufficient_recent_support";
+    }
+    if (valid.length && valid[0].t <= now - windowSeconds + 1 / fps + 1e-8 && valid.length >= 2) {
+      let gap = Math.max(valid[0].t - (now - windowSeconds), now - valid[valid.length - 1].t);
+      for (let i = 1; i < valid.length; i += 1) gap = Math.max(gap, valid[i].t - valid[i - 1].t);
+      if (gap > this.maxGapSeconds) {
+        reading.status = "unavailable";
+        reading.reason = "input_gap";
+      } else {
+        try {
+          const result = analyseWindow(valid.map((o) => o.t), valid.map((o) => o.rgb), fps);
+          Object.assign(reading, { status: "estimated", reason: "", bpm: result.bpm, snrDb: result.snrDb,
+                                   quality: result.quality, pulse: result.filtered, frequencies: result.frequencies,
+                                   power: result.power, stages: result });
+        } catch (error) {
+          if (!(error instanceof SignalError)) throw error;
+          reading.status = "unavailable";
+          reading.reason = error.message;
+        }
+      }
+    }
+    return reading;
+  }
+}

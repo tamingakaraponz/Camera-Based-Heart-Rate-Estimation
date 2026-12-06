@@ -9,7 +9,7 @@ flowchart TD
     C --> D["รวม RGB ตามจำนวนพิกเซลผิว<br/>จัดช่วงเวลาให้สม่ำเสมอด้วย interpolation"]
     D --> E["POS<br/>สร้างสัญญาณชีพจรจาก RGB"]
     E --> F["DWT → soft threshold → IDWT<br/>ลดบางส่วนโดยรักษาย่านชีพจร"]
-    F --> G["Butterworth band-pass<br/>0.6–2.0 Hz, order 6, filtfilt"]
+    F --> G["Butterworth band-pass<br/>0.6–3.0 Hz, order 6, filtfilt"]
     G --> H["ลบค่าเฉลี่ย → FFT → กำลังสเปกตรัม<br/>เลือกยอดสูงสุดในย่านที่กำหนด"]
     H --> I["Heart Rate = ความถี่ของยอด × 60<br/>แสดง BPM และกราฟ"]
 ```
@@ -25,8 +25,8 @@ flowchart TD
 | จัดเวลา | Linear interpolation บน grid ตาม video FPS | RGB ที่ช่วงเวลาสม่ำเสมอ; ไม่ได้เพิ่มการวัดจริง |
 | POS | Normalize RGB ในหน้าต่างซ้อนทับ 1.6 วินาที, รวมสอง projection ตามอัตรา std, ลบค่าเฉลี่ยและ overlap-add | Raw pulse หนึ่งเส้น |
 | DWT | db4, level auto=min(4,max_supported), symmetric, soft threshold, strength 1; sigma จาก MAD ของ cD1 | Reconstructed pulse |
-| รักษาย่านชีพจรใน DWT | คง approximation และ detail ที่ช่วงความถี่ประมาณทับ 0.6–2.0 Hz; threshold เฉพาะ detail อื่น | ไม่ได้ใช้ cPPG ปรับ threshold และไม่รับประกันว่า BPM แม่นขึ้น |
-| Band-pass | Butterworth order 6, 0.6–2.0 Hz, forward/backward filtfilt | Filtered pulse |
+| รักษาย่านชีพจรใน DWT | คง approximation และ detail ที่ช่วงความถี่ประมาณทับ 0.6–3.0 Hz; threshold เฉพาะ detail อื่น | ไม่ได้ใช้ cPPG ปรับ threshold และไม่รับประกันว่า BPM แม่นขึ้น |
+| Band-pass | Butterworth order 6, 0.6–3.0 Hz, forward/backward filtfilt | Filtered pulse |
 | FFT/เลือกยอด | จัด grid อีกครั้ง, ลบค่าเฉลี่ย, rFFT; เมื่อ background none ใช้ abs(FFT)^2 แล้วเลือก bin สูงสุดในย่าน | ความถี่หลักและ BPM; ไม่มี Hann window ในเส้นทางนี้ |
 
 POS ภายในแต่ละ window ใช้ RGB ที่ normalize แล้ว:
@@ -39,7 +39,7 @@ pulse = S1 + alpha × S2
 ```
 
 หน้าต่าง POS 1.6 วินาทีไม่ใช่การรายงาน BPM ทุก 1.6 วินาที โปรแกรมปัจจุบันสรุป FFT BPM หนึ่งค่าจากช่วงที่วิเคราะห์ทั้งหมด
-ช่วง 0.6–2.0 Hz เท่ากับ 36–120 BPM; เช่น peak 1.8 Hz จะได้ 108 BPM
+ช่วง 0.6–3.0 Hz เท่ากับ 36–180 BPM; เช่น peak 1.8 Hz จะได้ 108 BPM
 
 ## ตัวเลือกที่ไม่เปิดในเส้นทางเริ่มต้น
 

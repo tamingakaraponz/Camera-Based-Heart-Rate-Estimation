@@ -59,7 +59,10 @@ class WaveletTests(unittest.TestCase):
         self.assertEqual(actions, {"cA4": "preserved_approximation", "cD4": "preserved_pulse_overlap",
                                    "cD3": "preserved_pulse_overlap", "cD2": "soft_threshold",
                                    "cD1": "soft_threshold"})
-        self.assertEqual(meta["pulse_band_hz"], [0.6, 2.0])
+        self.assertEqual(
+            meta["pulse_band_hz"],
+            [self.config.forehead_low_hz, self.config.forehead_high_hz],
+        )
 
     def test_known_bpm_clean_and_seeded_noise(self):
         for pulse in (self.clean, self.noisy):
@@ -83,7 +86,10 @@ class WaveletTests(unittest.TestCase):
 
     def test_bypass_matches_old_filter_spectrum_and_bpm_exactly(self):
         config = replace(self.config, denoise="none")
-        expected = ippg.bandpass_filter(self.noisy, 30, .6, 2, 6)
+        expected = ippg.bandpass_filter(
+            self.noisy, 30, config.forehead_low_hz, config.forehead_high_hz,
+            config.forehead_filter_order,
+        )
         output = ippg.process_pulse(self.noisy, 30, "pos", config)
         np.testing.assert_array_equal(output.filtered, expected)
         f, old = ippg.calculate_spectrum(self.t, expected, 30)

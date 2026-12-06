@@ -6,7 +6,7 @@ Examples (run from the SCiUS-Project folder):
     python ippg/compare_ippg_cppg.py DATA/temp/21.avi DATAcppg/21.xlsx
 
 cPPG BPM is always calculated from the entire XLSX series:
-resample -> Butterworth band-pass -> FFT -> strongest peak in 0.6-2.0 Hz.
+resample -> Butterworth band-pass -> FFT -> strongest peak in 0.6-3.0 Hz.
 Cropping/interpolation is used only for the waveform comparison.
 """
 

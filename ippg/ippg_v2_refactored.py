@@ -96,9 +96,17 @@ class IPPGConfig:
     skin_mad_multiplier: float = 3.5
     skin_min_chroma_half_width: float = 8.0
     skin_mask_ema_alpha: float = 0.40
+    # "chroma_hair" = ChromaHairSkinDetector (S3+F2 from the skin-selection study,
+    #   default; needs roi_method "legacy").
+    # "adaptive" = AdaptiveSkinDetector (the earlier S1 method).
+    skin_method: str = "chroma_hair"
+    chroma_calibration_seconds: float = 3.0
+    chroma_half_width: int = 9
+    hair_dark_value_max: int = 60
+    hair_edge_laplacian_min: int = 40
 
     forehead_low_hz: float = 0.6
-    forehead_high_hz: float = 2.0
+    forehead_high_hz: float = 3.0
     forehead_filter_order: int = 6
 
     background_low_hz: float = 0.7
@@ -759,6 +767,123 @@ class AdaptiveSkinDetector:
         return cv2.bitwise_and(skin_mask, geometry_mask)
 
 
+class ChromaHairSkinDetector:
+    """S3+F2 from the skin-selection study (see SKIN_SELECT_HELDOUT_PREREG.md).
+
+    S3: keep pixels whose Cr/Cb colour is within a fixed distance of this
+    person's cheek colour, learnt from the first seconds (brightness ignored).
+    F2: drop dark pixels (hair, shadow) and pixels on strong edges (strands).
+
+    The thresholds were tuned on small crops (forehead 96x48, cheeks 64x64), so
+    every region is resized to that size before the test and the mask is resized
+    back.  Only the full-ROI ("legacy") aggregation is supported.  Same public
+    interface as AdaptiveSkinDetector.
+    """
+
+    WORK_SIZE = {"forehead": (96, 48), "left_cheek": (64, 64), "right_cheek": (64, 64)}
+
+    def __init__(self, config: IPPGConfig) -> None:
+        self._config = config
+        self._calibration_start: float | None = None
+        self._calibration_samples: list[np.ndarray] = []
+        self._reference: np.ndarray | None = None
+        self.ready = False
+        print(
+            "Skin detector: cheek-chroma match + hair/shadow filter "
+            f"(S3+F2, calibration {config.chroma_calibration_seconds:.1f} s)"
+        )
+
+    def _work(
+        self, region: np.ndarray, geometry_mask: np.ndarray, region_name: str
+    ) -> tuple[np.ndarray, np.ndarray]:
+        if region_name not in self.WORK_SIZE:
+            raise ValueError(
+                "ChromaHairSkinDetector supports only whole regions "
+                "(forehead, left_cheek, right_cheek), not "
+                f"'{region_name}'. Use roi_method='legacy'."
+            )
+        size = self.WORK_SIZE[region_name]
+        small = cv2.resize(region, size, interpolation=cv2.INTER_AREA)
+        geometry = cv2.resize(geometry_mask, size, interpolation=cv2.INTER_NEAREST)
+        return small, geometry
+
+    def calibrate(self, regions: FaceRegions, timestamp_seconds: float) -> None:
+        """Collect cheek Cr/Cb values, then freeze their median as the reference."""
+
+        if self.ready:
+            return
+        if self._calibration_start is None:
+            self._calibration_start = timestamp_seconds
+        for region, geometry, name in (
+            (regions.left_cheek, regions.left_cheek_geometry, "left_cheek"),
+            (regions.right_cheek, regions.right_cheek_geometry, "right_cheek"),
+        ):
+            small, small_geometry = self._work(region, geometry, name)
+            chroma = cv2.cvtColor(small, cv2.COLOR_BGR2YCrCb)[:, :, 1:3][small_geometry > 0]
+            if chroma.size:
+                self._calibration_samples.append(chroma)
+        if timestamp_seconds - self._calibration_start >= self._config.chroma_calibration_seconds:
+            if self._calibration_samples:
+                samples = np.concatenate(self._calibration_samples, axis=0).astype(float)
+                self._reference = np.median(samples, axis=0)
+                print(
+                    "Cheek chroma reference: "
+                    f"Cr={self._reference[0]:.0f}, Cb={self._reference[1]:.0f}"
+                )
+            else:
+                print("Skin calibration found no usable pixels; skipping chroma match.")
+            self._calibration_samples.clear()
+            self.ready = True
+
+    def calibration_progress(self, timestamp_seconds: float) -> float:
+        if self.ready:
+            return 1.0
+        if self._calibration_start is None:
+            return 0.0
+        duration = max(self._config.chroma_calibration_seconds, 1e-6)
+        return float(np.clip((timestamp_seconds - self._calibration_start) / duration, 0, 1))
+
+    def create_mask(
+        self, region: np.ndarray, geometry_mask: np.ndarray, region_name: str
+    ) -> np.ndarray:
+        small, small_geometry = self._work(region, geometry_mask, region_name)
+        hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
+        if not self.ready:
+            # Warm-up: show plausible pixels only; the caller does not use them.
+            keep = (hsv[:, :, 1] >= 5) & (hsv[:, :, 2] >= self._config.skin_value_min)
+        else:
+            keep = np.ones(small.shape[:2], dtype=bool)
+            if self._reference is not None:
+                ycrcb = cv2.cvtColor(small, cv2.COLOR_BGR2YCrCb)
+                half = self._config.chroma_half_width
+                keep &= (np.abs(ycrcb[:, :, 1].astype(int) - self._reference[0]) <= half) & (
+                    np.abs(ycrcb[:, :, 2].astype(int) - self._reference[1]) <= half
+                )
+            gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+            edge = np.abs(cv2.Laplacian(gray, cv2.CV_16S, ksize=3))
+            keep &= hsv[:, :, 2] >= self._config.hair_dark_value_max
+            keep &= edge <= self._config.hair_edge_laplacian_min
+        keep &= small_geometry > 0
+        mask = cv2.resize(
+            keep.astype(np.uint8) * 255,
+            (region.shape[1], region.shape[0]),
+            interpolation=cv2.INTER_NEAREST,
+        )
+        return cv2.bitwise_and(mask, geometry_mask)
+
+
+def create_skin_detector(config: IPPGConfig):
+    """Return the skin detector selected by ``config.skin_method``."""
+
+    if config.skin_method == "adaptive":
+        return AdaptiveSkinDetector(config)
+    if config.skin_method == "chroma_hair":
+        if config.roi_method != "legacy":
+            raise ValueError("skin_method 'chroma_hair' requires roi_method 'legacy'.")
+        return ChromaHairSkinDetector(config)
+    raise ValueError("skin_method must be 'adaptive' or 'chroma_hair'.")
+
+
 def mean_skin_rgb(
     region: np.ndarray,
     geometry_mask: np.ndarray,
@@ -1369,7 +1494,7 @@ def extract_video_signals(
         raise FileNotFoundError(f"Video file not found: {video_path}")
 
     region_tracker = _create_region_tracker(config)
-    skin_detector = AdaptiveSkinDetector(config)
+    skin_detector = create_skin_detector(config)
     background_method = resolve_background_method(config, config.pulse_method)
     use_background = background_method != "none"
     background_tracker = StableBackgroundPatch(config) if use_background else None
@@ -2575,6 +2700,17 @@ def parse_arguments() -> argparse.Namespace:
         help="Use the fixed YCrCb + HSV skin thresholds",
     )
     parser.add_argument(
+        "--skin-method",
+        choices=("adaptive", "chroma_hair"),
+        default=None,
+        help=(
+            "chroma_hair = cheek-colour match + hair/shadow filter (S3+F2, needs "
+            "the legacy ROI method); adaptive = earlier YCrCb detector. Default: "
+            "chroma_hair, or adaptive when --roi-method quality or "
+            "--no-adaptive-skin is given"
+        ),
+    )
+    parser.add_argument(
         "--calibration-seconds",
         type=float,
         default=2.0,
@@ -2628,6 +2764,11 @@ def main() -> None:
         prefer_mediapipe=not arguments.no_mediapipe,
         face_landmarker_model_path=arguments.landmark_model,
         adaptive_skin_detection=not arguments.no_adaptive_skin,
+        skin_method=arguments.skin_method or (
+            "adaptive"
+            if arguments.roi_method == "quality" or arguments.no_adaptive_skin
+            else "chroma_hair"
+        ),
         skin_calibration_seconds=max(0.0, arguments.calibration_seconds),
         pulse_method=arguments.pulse_method,
         pos_window_seconds=arguments.pos_window,

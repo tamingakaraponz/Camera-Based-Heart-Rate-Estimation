@@ -110,7 +110,9 @@ class ThreeMethodTests(unittest.TestCase):
         with patch.object(comparison, "calculate_pos", side_effect=AssertionError("POS recomputed")):
             data = self.prepare()
         expected = comparison.bandpass_filter(
-            self.signals.combined_rgb[:, 1] - self.signals.combined_rgb[:, 0], 30, 0.6, 2, 6
+            self.signals.combined_rgb[:, 1] - self.signals.combined_rgb[:, 0], 30,
+            self.config.forehead_low_hz, self.config.forehead_high_hz,
+            self.config.forehead_filter_order,
         )
         indices = np.searchsorted(self.t, data.time_seconds)
         np.testing.assert_allclose(data.gr_z, comparison.zscore(expected[indices]))
