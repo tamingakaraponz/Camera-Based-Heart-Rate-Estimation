@@ -1,4 +1,7 @@
 """Synthetic checks for the shared-RGB, three-panel comparison."""
+import sys, pathlib  # noqa: E401
+_IPPG = pathlib.Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(_IPPG), str(_IPPG / "experiments")]  # core + experiment scripts under test
 
 from pathlib import Path
 from contextlib import chdir
@@ -19,7 +22,7 @@ from ippg_v2_refactored import ExtractedSignals, IPPGConfig, calculate_pos
 
 class DataPathTests(unittest.TestCase):
     def test_id_maps_to_project_paths_independent_of_working_directory(self):
-        root = Path(comparison.__file__).resolve().parent.parent
+        root = Path(comparison.__file__).resolve().parents[2]
         with tempfile.TemporaryDirectory() as temporary, chdir(temporary):
             video, contact = comparison.dataset_paths("21")
         self.assertEqual(video, root / "DATA/temp/21.avi")

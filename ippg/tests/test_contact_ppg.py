@@ -1,6 +1,9 @@
 """Canonical full-workbook contact PPG processing tests."""
 
 from __future__ import annotations
+import sys, pathlib  # noqa: E401
+_IPPG = pathlib.Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(_IPPG), str(_IPPG / "experiments")]  # core + experiment scripts under test
 
 from pathlib import Path
 import sys

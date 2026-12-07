@@ -168,8 +168,8 @@ MediaPipe เก็บจุดที่ร่างระบุเป็นผ�
 - รายงานการเลือกผิวและตำแหน่ง ROI ก่อนหน้า (`ROI_REPORT_TH.md`)
 - แผนเปรียบเทียบวิธีเลือกผิว (`ROI_FOUR_METHOD_EXPERIMENT_DESIGN.md`)
 - งานวิจัยพื้นฐานเรื่องผิวและตำแหน่ง ROI (`FACIAL_SKIN_ROI_RESEARCH.md`)
-- รหัสทดลอง MediaPipe Multiclass (`ippg/multiclass_roi_pilot.py`)
-- รหัสจับเวลาวิธีเลือกผิว (`ippg/benchmark_roi_methods.py`)
+- รหัสทดลอง MediaPipe Multiclass (`ippg/experiments/multiclass_roi_pilot.py`)
+- รหัสจับเวลาวิธีเลือกผิว (`ippg/experiments/benchmark_roi_methods.py`)
 - รายงานผลทดสอบ MediaPipe และวิธีอื่นจากภาพ 36 ภาพ (`outputs/roi_review_development/ROI_36_DRAFT_SUMMARY.md`)
 
 ไฟล์ที่ระบุเป็นแหล่งข้อมูลภายในเครื่องของการทดลอง การเผยแพร่ภาพใบหน้าหรือวิดีโอผู้เข้าร่วมต้องตรวจสิทธิ์การเผยแพร่ของชุดข้อมูลก่อน

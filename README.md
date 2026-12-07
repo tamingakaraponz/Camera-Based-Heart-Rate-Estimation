@@ -25,16 +25,13 @@ The main workflow filters and searches for heart rate in **0.6–3.0 Hz (36–18
 │   ├── analyze_ground_truth.py      # Read and analyze reference PPG from ground_truth.txt
 │   ├── replay_realtime.py           # Frame-by-frame replay from recorded video
 │   ├── signal_recording.py          # Record signals, plots, and metadata
-│   ├── compare_dev_methods.py       # Experimental: POS vs CHROM comparison
-│   ├── trial_short_templates.py     # Experimental: template matching in short windows
-│   ├── trial_previous_bpm_real.py   # Experimental: template matching with previous BPM
-│   ├── audit_waveform_morphology.py # Waveform inspection before/after bandpass
-│   ├── inspect_pre_fft.py           # Pre-FFT signal plots
 │   ├── live_monitor.py              # Sliding-window estimator (same steps as the web demo)
 │   ├── peak_tracker.py              # Optional peak tracking (off by default)
-│   ├── skin_select/                 # Skin-pixel selection study (S3+F2)
+│   ├── web_reference.py             # Replays recorded video through the web-equivalent estimator
+│   ├── skin_select/                 # Skin-pixel selection (S3+F2) and its study
 │   ├── tests/                       # Unit tests
-│   └── ...                          # Additional experimental scripts
+│   ├── experiments/                 # One-off research scripts (benchmarks, comparisons, quick checks)
+│   └── web_tools/                   # Generate and check the web demo's reference ("golden") files
 ├── web/                             # On-device browser demo (MediaPipe + POS), see web/README.md
 ├── docs/                            # Plans, reports and research notes, see docs/README.md
 ├── requirements-ippg.txt            # Python dependencies

@@ -40,7 +40,7 @@
 
 ## 4. สิ่งที่ต้องสร้าง
 
-### 4.1 `ippg/web_a1_server.py` (≈ 60 บรรทัด)
+### 4.1 `ippg/web_tools/web_a1_server.py` (≈ 60 บรรทัด)
 - `ThreadingHTTPServer` บน `127.0.0.1:8766` เสิร์ฟ static จาก root ของโปรเจกต์ (หน้าเว็บอยู่ที่ `/web/index.html` ต้นทางเดียวกัน จึงไม่มีปัญหา CORS) เพิ่ม MIME `.mjs` → `text/javascript`, `.wasm` → `application/wasm`
 - `GET /a1/video/{n}.avi` (n ∈ {5, 8} เท่านั้น) ส่งไฟล์จาก `subject_folder(n)` รองรับ **HTTP Range** (`206 Partial Content`, `Content-Range`, `Accept-Ranges: bytes`) และ `HEAD` สำหรับขนาดไฟล์
 - `POST /a1/result/{n}` เขียน body (JSON) ลง `outputs/web_prep/a1/browser_subject{n}.json`
@@ -60,7 +60,7 @@
 
 ห้ามเปลี่ยนพฤติกรรมของโหมดกล้อง, โหมด mp4/webm และค่าที่ผู้ใช้เห็น นอกจากข้อ 2
 
-### 4.3 `ippg/web_a1_compare.py`
+### 4.3 `ippg/web_tools/web_a1_compare.py`
 อ่าน npz (เฉลย) + `browser_subject{n}.json` แล้วเขียน `outputs/web_prep/a1/RESULT_A1.md`, `compare_subject{n}.csv` และกราฟ PNG (กราฟเป็นตัวเลข ไม่มีภาพหน้า)
 
 ตรวจก่อนเทียบ: จำนวนเฟรมเท่ากัน และ `|t_web − t_python| < 1e-9` ทุกเฟรม ถ้าไม่ผ่าน **หยุด** (แปลว่าการจับคู่เฟรมผิด)

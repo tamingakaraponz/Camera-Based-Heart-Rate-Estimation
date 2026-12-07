@@ -2,7 +2,7 @@
 // Python's own pixels (cropped regions from skin_a.json) and Python's landmark polygons (roi.json)
 // are rebuilt into a full RGBA frame and pushed through the JavaScript path used by the page
 // (cropRegion -> calibration -> mask -> mean RGB).  Result goes to node_skin_result.json, which
-// `python ippg/web_skin_compare.py` then takes down to the pulse.
+// `python ippg/web_tools/web_skin_compare.py` then takes down to the pulse.
 // Run:  node --test web/tests/skin_stream.test.js   (skips without the golden files)
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -12,7 +12,7 @@ import { ChromaHairSkinDetector, REGION_NAMES, cropRegion, measureSkin } from ".
 import { decode, goldenPath, hasGolden, loadJson } from "./golden_util.js";
 
 const ready = hasGolden("skin_a.json", "skin_b.json", "roi.json");
-const options = { skip: ready ? false : "golden files not generated (python ippg/web_skin_golden.py)" };
+const options = { skip: ready ? false : "golden files not generated (python ippg/web_tools/web_skin_golden.py)" };
 
 test("JS skin stream follows Python frame by frame", options, () => {
   const a = loadJson("skin_a.json");

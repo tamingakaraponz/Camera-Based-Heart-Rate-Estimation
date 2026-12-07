@@ -8,7 +8,7 @@ Written 2026-12-08. Facts in section 2 were checked against the code on that dat
 
 The user wants the cheapest test first. Do the full plan below **only if the quick check looks promising**, and only after the user says so.
 
-**Build only:** `ippg/peak_tracker.py` + `tracking=` option in `LiveEstimator` + the unit tests (section 5, items 1–3) + a small `ippg/b2_quick.py`. **No website changes.**
+**Build only:** `ippg/peak_tracker.py` + `tracking=` option in `LiveEstimator` + the unit tests (section 5, items 1–3) + a small `ippg/experiments/b2_quick.py`. **No website changes.**
 
 **Run (4 runs, all on the cached npz of subjects 5, 8, 12, 13, 14, 15):**
 

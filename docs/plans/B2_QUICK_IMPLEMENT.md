@@ -62,7 +62,7 @@ Synthetic spectra (a `frequencies_hz` grid at 0.125 Hz spacing, a hand-made `pow
 
 Run all Python tests: **110 old + new must pass.**
 
-### Step 4: `ippg/b2_quick.py`
+### Step 4: `ippg/experiments/b2_quick.py`
 Five runs on subjects 5, 8, 12, 13, 14, 15 (refuse anything in `HELD_OUT` and Subject 3):
 
 | Run | window_s | tracking | CLOSE_RATIO |

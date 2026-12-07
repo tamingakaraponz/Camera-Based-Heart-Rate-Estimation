@@ -7,7 +7,7 @@ import { ChromaHairSkinDetector, REGION_NAMES, meanSkinRgb } from "../js/skin.js
 import { compare, decode, hasGolden, loadJson } from "./golden_util.js";
 
 const ready = hasGolden("skin_a.json");
-const options = { skip: ready ? false : "golden files not generated (python ippg/web_skin_golden.py)" };
+const options = { skip: ready ? false : "golden files not generated (python ippg/web_tools/web_skin_golden.py)" };
 
 function regionFromInput(input) {
   return { bgr: decode(input.bgr), geometry: decode(input.geometry), width: input.width, height: input.height };

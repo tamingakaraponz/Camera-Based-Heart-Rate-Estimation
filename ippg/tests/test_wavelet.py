@@ -1,4 +1,7 @@
 """Deterministic DWT contract, safety and bypass regression tests."""
+import sys, pathlib  # noqa: E401
+_IPPG = pathlib.Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(_IPPG), str(_IPPG / "experiments")]  # core + experiment scripts under test
 from dataclasses import replace
 import unittest
 from unittest.mock import patch

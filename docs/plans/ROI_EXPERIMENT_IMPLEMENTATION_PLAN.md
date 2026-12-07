@@ -38,7 +38,7 @@ ROI หมายถึงบริเวณบนภาพที่เราจ�
 |---|---|
 | ippg/roi_experiment.py | คำสั่งเตรียมภาพ รันวิธี จับเวลา และสร้างรายงาน |
 | ippg/roi_experiment_methods.py | สร้างกรอบ ตรวจกรอบ และเรียกวิธีเลือกผิว |
-| ippg/roi_experiment_metrics.py | ตรวจภาพเฉลยและคำนวณคะแนน |
+| ippg/experiments/roi_experiment_metrics.py | ตรวจภาพเฉลยและคำนวณคะแนน |
 | ippg/roi_annotation.html | เปิดภาพ ทำเฉลยด้วยรูปหลายเหลี่ยมและพู่กัน บันทึกร่างและตรวจทาน |
 | ippg/config/roi_experiment.json | ค่าตั้งที่ใช้ร่วมกัน และรุ่นของกฎ |
 | ippg/tests/test_roi_experiment.py | ตรวจกรณีที่ทำให้คะแนนหรือพิกัดผิด |

@@ -1,5 +1,18 @@
 # โปรแกรม iPPG ปัจจุบัน
 
+## โครงสร้างโฟลเดอร์
+
+| ที่อยู่ | มีอะไร |
+|---|---|
+| `ippg/*.py` | โค้ดหลัก 8 ไฟล์: `run_ippg`, `ippg_v2_refactored`, `analyze_ground_truth`, `signal_recording`, `replay_realtime`, `live_monitor`, `peak_tracker`, `web_reference` |
+| `ippg/skin_select/` | วิธีเลือกผิว S3+F2 และชุดทดลองเลือกผิว |
+| `ippg/tests/` | เทส (`python -m unittest discover -s ippg/tests -p "test_*.py"`) |
+| `ippg/experiments/` | สคริปต์ทดลองที่ใช้ครั้งเดียว (benchmark, compare, quick check) อยู่ชั้นเดียวกันหมดเพราะ import กันเอง |
+| `ippg/web_tools/` | สร้าง/ตรวจไฟล์คำตอบทองของเว็บ และ server ทดสอบ A1 |
+
+สคริปต์ใน `experiments/` และ `web_tools/` เพิ่ม `ippg/` เข้า `sys.path` เองที่บรรทัดบนสุด จึงรันจากโฟลเดอร์โปรเจกต์ได้ตรงๆ เช่น
+`..\.venv\Scripts\python.exe ippg\experiments\b1_quick.py` ผลยังเขียนลง `outputs/` ที่เดิม
+
 **ขอบเขตเอกสาร:** ตัวรันหลักสำหรับไฟล์วิดีโอคือ `run_ippg.py` ซึ่งพัก DWT และใช้ POS → bandpass → FFT; ตัวอย่าง DATA/cPPG และ DWT ด้านล่างเป็น workflow เดิมหรือการทดลองแยกและต้องมีข้อมูลในเครื่อง ค่าเริ่มต้นของโมดูลอื่นอาจต่างกัน
 
 **ช่วงปัจจุบัน:** core iPPG และ `analyze_ground_truth.py` ใช้ bandpass/ค้นหา BPM ที่ 0.6–3.0 Hz (36–180 BPM) เป็นค่าเริ่มต้น รายงานและสคริปต์ทดลองเดิมบางตัวระบุ 0.6–2.0 Hz ไว้เองและอาจยังใช้ช่วงเก่า
@@ -72,7 +85,7 @@ sampling rate เริ่มต้นคำนวณจากจำนวน ti
 พิมพ์แค่เลข DATA ได้เลย เช่น `21`:
 
 ```powershell
-& "..\.venv\Scripts\python.exe" "ippg\compare_gr_pos_cppg.py" 21
+& "..\.venv\Scripts\python.exe" "ippg\experiments\compare_gr_pos_cppg.py" 21
 ```
 
 โปรแกรมจะหา `DATA\temp\21.avi` และ `DATAcppg\21.xlsx` ให้อัตโนมัติ
@@ -83,13 +96,13 @@ sampling rate เริ่มต้นคำนวณจากจำนวน ti
 หรือรันโดยไม่ระบุอะไร แล้วตอบแค่เลขเมื่อโปรแกรมถาม:
 
 ```powershell
-& "..\.venv\Scripts\python.exe" "ippg\compare_gr_pos_cppg.py"
+& "..\.venv\Scripts\python.exe" "ippg\experiments\compare_gr_pos_cppg.py"
 ```
 
 ยังระบุ filepath เองแบบเดิมได้:
 
 ```powershell
-& "..\.venv\Scripts\python.exe" "ippg\compare_gr_pos_cppg.py" "DATA\temp\11.avi" "DATAcppg\11.xlsx"
+& "..\.venv\Scripts\python.exe" "ippg\experiments\compare_gr_pos_cppg.py" "DATA\temp\11.avi" "DATAcppg\11.xlsx"
 ```
 
 เพิ่ม `--zoom 5 10` เพื่อขยายทั้งสามกราฟไปที่เวลา 5–10 วินาที
@@ -97,7 +110,7 @@ sampling rate เริ่มต้นคำนวณจากจำนวน ti
 หากตอบเป็น filepath ของวิดีโอแทนเลข DATA โปรแกรมจะถาม filepath ของ cPPG ต่อ
 
 ```powershell
-& "..\.venv\Scripts\python.exe" "ippg\compare_gr_pos_cppg.py" "DATA\temp\11.avi" "DATAcppg\11.xlsx" --output "outputs\gr_pos.png" --metrics-json "outputs\gr_pos.json" --no-show
+& "..\.venv\Scripts\python.exe" "ippg\experiments\compare_gr_pos_cppg.py" "DATA\temp\11.avi" "DATAcppg\11.xlsx" --output "outputs\gr_pos.png" --metrics-json "outputs\gr_pos.json" --no-show
 ```
 
 รองรับ `--duration`, `--preview`, `--no-mediapipe`, `--landmark-model`, `--cascade`
@@ -138,7 +151,7 @@ JSON กราฟสามวิธีเก็บ wavelet/level/threshold/statu
 ทดสอบทุก DATA ที่กำหนดไว้โดยไม่เลือกเฉพาะผลดี (output ต้องเป็นโฟลเดอร์ใหม่):
 
 ```powershell
-& "..\.venv\Scripts\python.exe" "ippg\benchmark_wavelet.py" --output "outputs\wavelet-run-new"
+& "..\.venv\Scripts\python.exe" "ippg\experiments\benchmark_wavelet.py" --output "outputs\wavelet-run-new"
 ```
 
 ค่าเริ่มต้น DATA `11 12 13 21 62` อ่านทั้งคลิป ส่งออก PNG ภาพรวม/zoom, JSON รายคลิป,
@@ -156,13 +169,13 @@ NPZ สัญญาณ และ summary.json พร้อม MAE/RMSE ของ
 ## เปิดกราฟ
 
 ```powershell
-& "..\.venv\Scripts\python.exe" "ippg\compare_ppg.py" "DATA\temp\11.avi" "DATAcppg\11.xlsx"
+& "..\.venv\Scripts\python.exe" "ippg\experiments\compare_ppg.py" "DATA\temp\11.avi" "DATAcppg\11.xlsx"
 ```
 
 หรือไม่ระบุ path เพื่อให้โปรแกรมถามทีละไฟล์:
 
 ```powershell
-& "..\.venv\Scripts\python.exe" "ippg\compare_ppg.py"
+& "..\.venv\Scripts\python.exe" "ippg\experiments\compare_ppg.py"
 ```
 
 ใช้ path แบบเต็มได้ โดยใส่เครื่องหมายคำพูดถ้า path มีช่องว่าง
@@ -172,7 +185,7 @@ cPPG ต้องเป็น `.xlsx` ชีตแรก คอลัมน์ A
 ## บันทึกภาพโดยไม่เปิดหน้าต่าง
 
 ```powershell
-& "..\.venv\Scripts\python.exe" "ippg\compare_ppg.py" "DATA\temp\11.avi" "DATAcppg\11.xlsx" --output "outputs\comparison_11.png" --metrics-json "outputs\comparison_11.json" --no-show
+& "..\.venv\Scripts\python.exe" "ippg\experiments\compare_ppg.py" "DATA\temp\11.avi" "DATAcppg\11.xlsx" --output "outputs\comparison_11.png" --metrics-json "outputs\comparison_11.json" --no-show
 ```
 
 หากชื่อ output มีอยู่แล้ว โปรแกรมจะหยุด ให้ใช้ชื่อใหม่หรือเพิ่ม `--overwrite`
@@ -181,7 +194,7 @@ cPPG ต้องเป็น `.xlsx` ชีตแรก คอลัมน์ A
 ## เปลี่ยนเวลาที่เทียบ
 
 ```powershell
-& "..\.venv\Scripts\python.exe" "ippg\compare_ppg.py" "DATA\temp\11.avi" "DATAcppg\11.xlsx" --sample-times 10 10.2 10.4 10.6 10.8 --zoom 9.8 11.2
+& "..\.venv\Scripts\python.exe" "ippg\experiments\compare_ppg.py" "DATA\temp\11.avi" "DATAcppg\11.xlsx" --sample-times 10 10.2 10.4 10.6 10.8 --zoom 9.8 11.2
 ```
 
 - ค่าเริ่มต้น: 5.0, 5.2, 5.4, 5.6, 5.8 วินาที ต้องระบุให้ครบห้าค่า เรียงจากน้อยไปมาก
@@ -226,17 +239,17 @@ Interpolation ไม่ได้เพิ่มจำนวนการวัด
 | [replay_realtime.py](replay_realtime.py): `TimeBuffer`, `ReplayEngine`, `evaluate` | replay แบบหน้าต่าง trailing 5/10/15 วินาที; CLI ต้องมีวิดีโอและ reference |
 | [analyze_ground_truth.py](analyze_ground_truth.py): `analyze_file`, `main` | วิเคราะห์ PPG text 3 แถว; รับ `--fs`, `--low`, `--high`, `--order` |
 | [signal_recording.py](signal_recording.py): `save_bundle`, `save_ippg_run`, `save_reference_run` | บันทึก NPZ/CSV/กราฟ/manifest/report |
-| [compare_dev_methods.py](compare_dev_methods.py): `chrom` | ตัวสกัด CHROM สำหรับการทดลอง แยกจาก core POS |
+| [compare_dev_methods.py](experiments/compare_dev_methods.py): `chrom` | ตัวสกัด CHROM สำหรับการทดลอง แยกจาก core POS |
 
 กลุ่มงานทดลองที่แยกจากตัวรันหลัก:
 
 | กลุ่ม | จุดเริ่มอ่านและหน้าที่ |
 |---|---|
-| เปรียบเทียบคลื่นกับ cPPG | [compare_ppg.py](compare_ppg.py): `compare_filtered_signals`; [compare_gr_pos_cppg.py](compare_gr_pos_cppg.py): `prepare_comparison`; [compare_pos_ica_cppg.py](compare_pos_ica_cppg.py): `prepare_comparison` |
-| อ่าน cPPG จาก Excel / ทดลอง wavelet | [benchmark_background_methods.py](benchmark_background_methods.py): `load_contact_ppg`; [benchmark_mother_wavelets.py](benchmark_mother_wavelets.py): `validate_records`, `aggregate_records` |
-| ชุดข้อมูลใหม่และ POS/CHROM | [inspect_new_dataset.py](inspect_new_dataset.py): `inspect`; [benchmark_new_dataset.py](benchmark_new_dataset.py): `development_inputs`; [evaluate_waveform_dev.py](evaluate_waveform_dev.py): `measure` |
-| เปรียบเทียบผลที่บันทึกแล้ว | [compare_saved_signals.py](compare_saved_signals.py): `read_run`, `compare`, `estimate_lag` |
-| FFT ละเอียด / คลื่นแม่แบบ / attention | [compare_dense_fft.py](compare_dense_fft.py), [trial_short_templates.py](trial_short_templates.py), [trial_previous_bpm_real.py](trial_previous_bpm_real.py), [attention_real_video.py](attention_real_video.py) เป็นสคริปต์ทดลองที่ทำงานระดับ module |
+| เปรียบเทียบคลื่นกับ cPPG | [compare_ppg.py](experiments/compare_ppg.py): `compare_filtered_signals`; [compare_gr_pos_cppg.py](experiments/compare_gr_pos_cppg.py): `prepare_comparison`; [compare_pos_ica_cppg.py](experiments/compare_pos_ica_cppg.py): `prepare_comparison` |
+| อ่าน cPPG จาก Excel / ทดลอง wavelet | [benchmark_background_methods.py](experiments/benchmark_background_methods.py): `load_contact_ppg`; [benchmark_mother_wavelets.py](experiments/benchmark_mother_wavelets.py): `validate_records`, `aggregate_records` |
+| ชุดข้อมูลใหม่และ POS/CHROM | [inspect_new_dataset.py](experiments/inspect_new_dataset.py): `inspect`; [benchmark_new_dataset.py](experiments/benchmark_new_dataset.py): `development_inputs`; [evaluate_waveform_dev.py](experiments/evaluate_waveform_dev.py): `measure` |
+| เปรียบเทียบผลที่บันทึกแล้ว | [compare_saved_signals.py](experiments/compare_saved_signals.py): `read_run`, `compare`, `estimate_lag` |
+| FFT ละเอียด / คลื่นแม่แบบ / attention | [compare_dense_fft.py](experiments/compare_dense_fft.py), [trial_short_templates.py](experiments/trial_short_templates.py), [trial_previous_bpm_real.py](experiments/trial_previous_bpm_real.py), [attention_real_video.py](experiments/attention_real_video.py) เป็นสคริปต์ทดลองที่ทำงานระดับ module |
 
 โมดูลทดลองมี input/output เฉพาะงาน ต้องอ่าน source/config ก่อนใช้กับชุดข้อมูลใหม่; attention pilots ต้องมี Torch และไฟล์โมเดลจาก `third_party/tscan` เพิ่มเติม
 

@@ -48,7 +48,7 @@
 | `web/js/skin.js` | `ChromaHairSkinDetector` (calibrate / createMask) + `meanSkinRgb` + `combinedRgb` ใช้ข้อมูล RGBA จาก canvas |
 | `web/tests/imageops.test.js` | เทสด้วยตัวเลขที่คิดมือได้ (Node) |
 | `web/tests/skin_golden.test.js` | เทียบกับไฟล์คำตอบทอง ถ้าไม่มีไฟล์ให้ข้าม (ไฟล์อยู่ใน `outputs/` ซึ่ง git ไม่เก็บ) |
-| `ippg/web_skin_golden.py` | สร้างไฟล์คำตอบทองชั้น A และ B |
+| `ippg/web_tools/web_skin_golden.py` | สร้างไฟล์คำตอบทองชั้น A และ B |
 | แก้ `web/js/app.js` | ดึงพิกเซลจาก canvas, เรียก skin.js, ระบายสีพิกเซลผิวบนจอ, แสดงความคืบหน้าการปรับเทียบ |
 
 **ความเป็นส่วนตัว:** ไฟล์คำตอบทองมีพิกเซลใบหน้าของผู้เข้าร่วมวิจัย → อยู่ใน `outputs/web_prep/golden/` เท่านั้น

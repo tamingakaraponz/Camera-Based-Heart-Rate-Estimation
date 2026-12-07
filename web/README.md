@@ -31,15 +31,15 @@
 ไฟล์ทดสอบมีใบหน้าผู้เข้าร่วมวิจัย จึงอยู่ใน `outputs/web_prep/golden/` เท่านั้น (git ไม่เก็บ, ไม่ขึ้นเว็บ) สร้างใหม่ด้วย:
 
 ```powershell
-..\.venv\Scripts\python.exe ippg\web_roi_golden.py --seconds 20
-..\.venv\Scripts\python.exe ippg\web_skin_golden.py
+..\.venv\Scripts\python.exe ippg\web_tools\web_roi_golden.py --seconds 20
+..\.venv\Scripts\python.exe ippg\web_tools\web_skin_golden.py
 ```
 
 เทส (ข้ามเองถ้าไม่มีไฟล์ทอง):
 
 ```powershell
 node --test web/tests/roi.test.js web/tests/imageops.test.js web/tests/imageops_golden.test.js web/tests/skin_golden.test.js web/tests/skin_stream.test.js web/tests/signal_golden.test.js web/tests/estimator.test.js
-..\.venv\Scripts\python.exe ippg\web_skin_compare.py outputs\web_prep\golden\subject5\node_skin_result.json
+..\.venv\Scripts\python.exe ippg\web_tools\web_skin_compare.py outputs\web_prep\golden\subject5\node_skin_result.json
 ```
 
 ผลการตรวจทั้งหมดและสิ่งที่ยังไม่ได้ตรวจอยู่ใน `STEP3_PLAN.md`
@@ -74,7 +74,7 @@ npx vercel --prod   # เมื่อพอใจกับ preview
 - `js/roi.js` — เลข landmark, การทำให้นิ่ง (EMA 0.35), การปัดแบบ numpy, กรอบ ROI (ไม่มี DOM, เทสด้วย Node ได้)
 - `js/imageops.js` — แปลงสี, Laplacian, ย่อภาพ, ระบายรูปหลายเหลี่ยม ให้เหมือน OpenCV (ไม่มี DOM)
 - `js/skin.js` — เลือกผิว S3+F2, ปรับเทียบสี, สี RGB เฉลี่ยต่อเฟรม
-- `js/filter_coefficients.js` — ตัวกรอง band-pass ที่ scipy คำนวณไว้ (สร้างด้วย `ippg/make_web_filter.py` อย่าแก้มือ)
+- `js/filter_coefficients.js` — ตัวกรอง band-pass ที่ scipy คำนวณไว้ (สร้างด้วย `ippg/web_tools/make_web_filter.py` อย่าแก้มือ)
 - `js/signal.js` — resample 30 fps, POS, filtfilt, FFT, BPM, SNR, ไฟคุณภาพ (ไม่มี DOM)
 - `js/estimator.js` — เก็บค่าสีต่อเฟรม วิเคราะห์ช่วงล่าสุดทุก 1 วินาที (กติกาเดียวกับ live_monitor.py) ช่วงเลือกได้ 6/8/10 วินาที ค่าเริ่มต้น 8
 - `js/avi.js` — อ่านไฟล์ .avi แบบภาพดิบ (ไม่บีบอัด) ทีละเฟรมด้วย File.slice รองรับไฟล์ใหญ่ระดับ GB เทียบกับ OpenCV แล้วตรงทุกพิกเซลที่ตรวจ (4 เฟรมของ subject 5) AVI ที่บีบอัด (MJPG ฯลฯ) จะแจ้งให้แปลงเป็น mp4/webm

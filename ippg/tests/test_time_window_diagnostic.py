@@ -1,4 +1,7 @@
 """Analytic-signal checks for the diagnostic, not physiological validation."""
+import sys, pathlib  # noqa: E401
+_IPPG = pathlib.Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(_IPPG), str(_IPPG / "experiments")]  # core + experiment scripts under test
 import unittest
 
 import numpy as np
