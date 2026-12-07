@@ -2,11 +2,11 @@
 
 วันที่ 2026-11-16 | ภาพสร้างด้วย Imagegen (built-in) | สถานะ: ผู้ใช้เลือกเฉพาะ A/B/C ตรวจ overlay เท่านั้น
 
-![ตำแหน่ง ROI บนหน้าคนตัวอย่าง](outputs/roi_selection/facial_roi_candidates_v1.png)
+![ตำแหน่ง ROI บนหน้าคนตัวอย่าง](../../outputs/roi_selection/facial_roi_candidates_v1.png)
 
 ภาพบุคคลสมมติใช้สื่อสารตำแหน่ง ไม่ใช่ใบหน้าของผู้เข้าร่วม ไม่ใช่แผนที่ perfusion และขอบ ROI ไม่ใช่ landmark specification ที่พร้อมใช้กับโค้ด ขนาดและตำแหน่งจริงต้องตรวจบนเฟรมวิดีโอ ซ้าย/ขวานับจากตัวบุคคล ไม่ใช่ผู้ดูภาพ
 
-**ขอบเขตปัจจุบัน: A/B/C เท่านั้น D/E เป็นประวัติข้อเสนอ ไม่อยู่ในรอบนี้** ตรวจ 8,932 เฟรมของหกคน ไม่หลุดตรวจ แต่ A ของ Subject11 ยังทับผม B/C อยู่บนแก้มในภาพตัวอย่าง ยังไม่ยืนยันคุณภาพสัญญาณ ดู [ผลตรวจและภาพเดิม–ใหม่](outputs/roi_overlay_abc_20261116_171220/RESULT.md)
+**ขอบเขตปัจจุบัน: A/B/C เท่านั้น D/E เป็นประวัติข้อเสนอ ไม่อยู่ในรอบนี้** ตรวจ 8,932 เฟรมของหกคน ไม่หลุดตรวจ แต่ A ของ Subject11 ยังทับผม B/C อยู่บนแก้มในภาพตัวอย่าง ยังไม่ยืนยันคุณภาพสัญญาณ ดู [ผลตรวจและภาพเดิม–ใหม่](../../outputs/roi_overlay_abc_20261116_171220/RESULT.md)
 
 ## คะแนนรอบคัดเลือก
 
@@ -51,9 +51,9 @@
 - [Kwon et al. 2015, ROI analysis for remote photoplethysmography on facial video](https://pubmed.ncbi.nlm.nih.gov/26737399/): หน้าผากและแก้มเป็น candidates; หลักฐานรอบนี้จาก abstract
 - [Kim et al. 2021, Assessment of ROI Selection for Facial Video-Based rPPG](https://pmc.ncbi.nlm.nih.gov/articles/PMC8659899/): malar, glabella และ medial forehead ให้ผลดีในเงื่อนไขที่ศึกษา มีข้อจำกัดด้านชุดข้อมูลและสีผิว
 - [Wong et al. 2022, Facial Surface Orientation](https://openaccess.thecvf.com/content/CVPR2022W/CVPM/html/Wong_Optimising_rPPG_Signal_Extraction_by_Exploiting_Facial_Surface_Orientation_CVPRW_2022_paper.html): มุมผิวเกี่ยวข้องกับคุณภาพ จึงไม่ควรจัดอันดับบริเวณโดยละเลยท่าหน้า
-- [งานวิจัยประกอบทั้งหมด](FACIAL_SKIN_ROI_RESEARCH.md)
-- [ผลตรวจ pipeline เดิม](outputs/pipeline_audit_20261116_150954/RESULT.md)
-- [Baseline PPG FFT](outputs/ppg_fft_baseline_20261116_164353_032826/RESULT.md)
+- [งานวิจัยประกอบทั้งหมด](../research/FACIAL_SKIN_ROI_RESEARCH.md)
+- [ผลตรวจ pipeline เดิม](../../outputs/pipeline_audit_20261116_150954/RESULT.md)
+- [Baseline PPG FFT](../../outputs/ppg_fft_baseline_20261116_164353_032826/RESULT.md)
 
 ## Prompt ของภาพ
 

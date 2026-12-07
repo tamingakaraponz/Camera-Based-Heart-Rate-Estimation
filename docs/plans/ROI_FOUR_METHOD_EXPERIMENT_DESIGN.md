@@ -61,7 +61,7 @@
 
 ## แหล่งอ้างอิงในโปรเจกต์
 
-[ผลนำร่อง](outputs/five_roi_methods_pilot/RESULT.md), [ผล overlay หกคน](outputs/roi_overlay_abc_20261116_171220/RESULT.md), [แผน ROI ก่อนหน้า](ROI_ABC_IMPLEMENTATION_PLAN.md), [ภาพเฉลยบางจุด](outputs/roi_abc_annotation_pilot/RESULT.md)
+[ผลนำร่อง](../../outputs/five_roi_methods_pilot/RESULT.md), [ผล overlay หกคน](../../outputs/roi_overlay_abc_20261116_171220/RESULT.md), [แผน ROI ก่อนหน้า](ROI_ABC_IMPLEMENTATION_PLAN.md), [ภาพเฉลยบางจุด](../../outputs/roi_abc_annotation_pilot/RESULT.md)
 
 
 ## การรายงานแบบงานวิจัย: แนวทางหลัก A และแนวทางสำรอง B

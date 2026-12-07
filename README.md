@@ -30,11 +30,25 @@ The main workflow filters and searches for heart rate in **0.6–3.0 Hz (36–18
 │   ├── trial_previous_bpm_real.py   # Experimental: template matching with previous BPM
 │   ├── audit_waveform_morphology.py # Waveform inspection before/after bandpass
 │   ├── inspect_pre_fft.py           # Pre-FFT signal plots
+│   ├── live_monitor.py              # Sliding-window estimator (same steps as the web demo)
+│   ├── peak_tracker.py              # Optional peak tracking (off by default)
+│   ├── skin_select/                 # Skin-pixel selection study (S3+F2)
 │   ├── tests/                       # Unit tests
 │   └── ...                          # Additional experimental scripts
+├── web/                             # On-device browser demo (MediaPipe + POS), see web/README.md
+├── docs/                            # Plans, reports and research notes, see docs/README.md
 ├── requirements-ippg.txt            # Python dependencies
 └── README.md
 ```
+
+## Documentation
+
+| Read this | For |
+|---|---|
+| [docs/reports/ROI_MEDIAPIPE_EXPERIMENT_REPORT_TH.md](docs/reports/ROI_MEDIAPIPE_EXPERIMENT_REPORT_TH.md) | Main experiment report on facial skin selection (Thai) |
+| [web/README.md](web/README.md) | How the browser demo works and how to test it |
+| [ippg/README.md](ippg/README.md) | Python component interface and invariants |
+| [docs/README.md](docs/README.md) | Index of all plans, reports and research notes |
 
 ## Installation
 
@@ -81,6 +95,15 @@ python ippg/run_ippg.py "path/to/video.avi" --no-show
 
 > **Note:** You will need to provide your own facial video and, optionally, a `ground_truth.txt` file with reference PPG data. See the script for configuration details.
 
+### Browser demo
+
+```powershell
+# From the project root
+python -m http.server 8765 --bind 127.0.0.1
+```
+
+Then open <http://localhost:8765/web/>. The page uses the webcam or a video file (.mp4, .webm, uncompressed .avi); all processing stays in the browser. See [web/README.md](web/README.md).
+
 ## Evaluation
 
 Experiments compare camera-derived and reference PPG signals using waveform correlation, frequency-domain comparisons, and heart-rate differences. Results are exploratory and should be interpreted alongside reference timing, signal quality, and available data.
@@ -90,7 +113,9 @@ Experiments compare camera-derived and reference PPG signals using waveform corr
 - Local processing of recorded facial video is implemented.
 - Signal plots and measurements can be saved for later analysis.
 - Frame-by-frame replay has been used to explore short-window estimation.
-- A live webcam website is a future goal and has not yet been implemented in the main workflow.
+- **Browser demo** (`web/`): MediaPipe face landmarks, S3+F2 skin selection, POS, band-pass and FFT run on the user's device and update the heart rate about once per second over a 6, 8 or 10 s window (default 8 s). On two recorded subjects the web output matched the Python pipeline.
+- **Accuracy so far** (6 development subjects, 8 s window, compared with the contact PPG waveform): 93.7% of readings within ±5 BPM. An offline zero-padding refinement raised this to 96.5% and is not yet in the app.
+- The browser demo has been tested only with recorded lab video, not with a real webcam, and is not yet published online.
 
 ## Limitations
 
@@ -100,8 +125,9 @@ The current results come from a small development dataset. Reference timing and 
 
 - Compare short-window BPM estimators under the same evaluation protocol.
 - Improve signal-quality checks and handling of missing data.
+- Add the zero-padding peak refinement to the Python estimator and the browser demo.
 - Measure latency and evaluate live webcam performance.
-- Develop a browser-based demonstration after validating the processing approach.
+- Handle fast heart-rate changes (for example, breathing-related changes at rest) better.
 
 ## Dependencies
 

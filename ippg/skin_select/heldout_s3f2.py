@@ -2,7 +2,7 @@
 
     python ippg/skin_select/heldout_s3f2.py
 
-Rules are fixed in SKIN_SELECT_HELDOUT_PREREG.md.  The script refuses to run a
+Rules are fixed in docs/plans/SKIN_SELECT_HELDOUT_PREREG.md.  The script refuses to run a
 second time (lock file), compares only S1 and S3+F2, and scores against the PPG.
 """
 

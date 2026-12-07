@@ -1,0 +1,36 @@
+# Documentation index
+
+Most documents are in Thai. Links to `outputs/` point to generated results that are not in the repository (they contain facial data).
+
+## reports/ — results
+
+| File | What it covers |
+|---|---|
+| [ROI_MEDIAPIPE_EXPERIMENT_REPORT_TH.md](reports/ROI_MEDIAPIPE_EXPERIMENT_REPORT_TH.md) | Main report: choosing facial skin regions with MediaPipe |
+| [ROI_REPORT_TH.md](reports/ROI_REPORT_TH.md) | Earlier report on skin and ROI selection |
+| [ROI_CANDIDATE_SELECTION.md](reports/ROI_CANDIDATE_SELECTION.md) | Which ROI positions were chosen before video tests |
+
+## plans/ — experiment plans and implementation guides
+
+| File | What it covers |
+|---|---|
+| [ROI_ABC_IMPLEMENTATION_PLAN.md](plans/ROI_ABC_IMPLEMENTATION_PLAN.md) | ROI A/B/C build and checks |
+| [ROI_FOUR_METHOD_EXPERIMENT_DESIGN.md](plans/ROI_FOUR_METHOD_EXPERIMENT_DESIGN.md) | Four skin/ROI selection methods |
+| [ROI_EXPERIMENT_IMPLEMENTATION_PLAN.md](plans/ROI_EXPERIMENT_IMPLEMENTATION_PLAN.md) | Revised implementation plan for the skin experiment |
+| [FIVE_ROI_METHODS_BRIEF.md](plans/FIVE_ROI_METHODS_BRIEF.md) | ROI and occlusion handling brief |
+| [ROI_PAIRED_TEST_PLAN_TH.md](plans/ROI_PAIRED_TEST_PLAN_TH.md) | Does the forehead help? Paired test |
+| [ROI_SELECTION_REDESIGN_TH.md](plans/ROI_SELECTION_REDESIGN_TH.md) | Skin-pixel selection redesign |
+| [SKIN_SELECT_ROUND3_AI_PLAN.md](plans/SKIN_SELECT_ROUND3_AI_PLAN.md) | Skin selection round 3 on six subjects |
+| [SKIN_SELECT_HELDOUT_PREREG.md](plans/SKIN_SELECT_HELDOUT_PREREG.md) | Pre-registered held-out test (Subjects 9, 10, 11) |
+| [PULSE_DIAGNOSTIC_BRIEF.md](plans/PULSE_DIAGNOSTIC_BRIEF.md) | Finding where the pulse signal goes wrong |
+| [A1_WEB_PARITY_PLAN.md](plans/A1_WEB_PARITY_PLAN.md) | Web vs Python parity check |
+| [B2_TRACKING_PLAN.md](plans/B2_TRACKING_PLAN.md) | Peak tracking plan |
+| [B2_QUICK_IMPLEMENT.md](plans/B2_QUICK_IMPLEMENT.md) | Peak tracking quick-check guide |
+
+## research/ — literature and ideas
+
+| File | What it covers |
+|---|---|
+| [FACIAL_SKIN_ROI_RESEARCH.md](research/FACIAL_SKIN_ROI_RESEARCH.md) | Literature on facial skin and ROI choice for iPPG |
+| [FFT_COMPARISON_BRAINSTORM.md](research/FFT_COMPARISON_BRAINSTORM.md) | FFT vs sine-template ideas |
+| [PIPELINE_TIMING_BRAINSTORM.md](research/PIPELINE_TIMING_BRAINSTORM.md) | Timing each pipeline stage |

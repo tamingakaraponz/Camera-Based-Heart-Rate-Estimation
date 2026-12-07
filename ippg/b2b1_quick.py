@@ -1,6 +1,6 @@
 """Quick check: B2 (peak tracking) again, now on top of B1 (zero-padding x8).
 
-Division of work: B2 chooses WHICH coarse peak (PeakTracker, settings of B2_TRACKING_PLAN.md
+Division of work: B2 chooses WHICH coarse peak (PeakTracker, settings of docs/plans/B2_TRACKING_PLAN.md
 section 4); B1 then reads WHERE that peak is (zero-padding x8, search within +-1 coarse bin of
 the chosen peak).  Offline only, app code unchanged.
 

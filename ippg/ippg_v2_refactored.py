@@ -768,7 +768,7 @@ class AdaptiveSkinDetector:
 
 
 class ChromaHairSkinDetector:
-    """S3+F2 from the skin-selection study (see SKIN_SELECT_HELDOUT_PREREG.md).
+    """S3+F2 from the skin-selection study (see docs/plans/SKIN_SELECT_HELDOUT_PREREG.md).
 
     S3: keep pixels whose Cr/Cb colour is within a fixed distance of this
     person's cheek colour, learnt from the first seconds (brightness ignored).
