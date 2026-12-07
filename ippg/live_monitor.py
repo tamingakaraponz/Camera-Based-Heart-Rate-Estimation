@@ -26,6 +26,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ippg_v2_refactored as core  # noqa: E402
+from peak_tracker import PeakTracker  # noqa: E402
 from replay_realtime import Observation, TimeBuffer, evaluate  # noqa: E402
 
 WINDOW_SECONDS = 10.0
@@ -46,18 +47,18 @@ QUALITY_COLOURS = {  # BGR
 
 
 def self_snr_db(frequencies: np.ndarray, power: np.ndarray, low_hz: float, high_hz: float,
-                half_width_hz: float = PEAK_HALF_WIDTH_HZ) -> tuple[float, float]:
+                half_width_hz: float = PEAK_HALF_WIDTH_HZ,
+                peak_hz: float | None = None) -> tuple[float, float]:
     """(SNR in dB, peak in Hz) from the video spectrum alone, no reference.
 
-    Signal = power within +-half_width of the strongest in-band peak and of its
-    second harmonic; noise = every other in-band bin.  Same idea as the de Haan
-    SNR used in the study, but centred on the video's own peak.
+    Signal = power within +-half_width of the strongest in-band peak (or ``peak_hz``
+    when given) and of its second harmonic; noise = every other in-band bin.
     """
 
     band = (frequencies >= low_hz) & (frequencies <= high_hz)
     if not np.any(band) or power[band].sum() <= 0:
         return float("nan"), float("nan")
-    peak = float(frequencies[band][np.argmax(power[band])])
+    peak = float(frequencies[band][np.argmax(power[band])]) if peak_hz is None else float(peak_hz)
     signal = band & ((np.abs(frequencies - peak) <= half_width_hz)
                      | (np.abs(frequencies - 2 * peak) <= half_width_hz))
     noise = band & ~signal
@@ -134,19 +135,26 @@ class LiveEstimator:
 
     def __init__(self, config: core.IPPGConfig, window_s: float = WINDOW_SECONDS,
                  update_s: float = UPDATE_SECONDS, max_gap_s: float = MAX_GAP_SECONDS,
-                 fixed_fps: float | None = None):
+                 fixed_fps: float | None = None, tracking: bool = False,
+                 tracker_settings: dict | None = None):
         """``fixed_fps`` resamples every window to that rate instead of the measured one
         (the web version uses 30 so its filter coefficients never change)."""
 
         self.config, self.window_s, self.update_s, self.max_gap_s = config, window_s, update_s, max_gap_s
         self.fixed_fps = fixed_fps
+        self.tracking = tracking
+        self.tracker = PeakTracker(**(tracker_settings or {})) if tracking else None
         self.last_stages: dict = {}
+        self.last_tracking: dict = {}
         self.reset()
 
     def reset(self) -> None:
         self.buffer = TimeBuffer(self.window_s)
         self.next_update: float | None = None
         self.latest: Reading | None = None
+        if self.tracker is not None:
+            self.tracker.reset()
+        self.last_tracking = {}
 
     def push(self, time_s: float, rgb: np.ndarray | None, status: str = "valid") -> Reading | None:
         """Add one frame; return a new Reading when an update is due, else None."""
@@ -165,12 +173,31 @@ class LiveEstimator:
         snr = None
         quality = "unknown"
         pulse = None
+        bpm = row["ippg_bpm"]
         if row["status"] == "estimated":
-            snr, _ = self_snr_db(stages["frequencies_hz"], stages["power"],
-                                 self.config.forehead_low_hz, self.config.forehead_high_hz)
+            if self.tracker is not None:
+                bpm, peak_hz, info = self.tracker.update(
+                    stages["frequencies_hz"],
+                    stages["power"],
+                    self.config.forehead_low_hz,
+                    self.config.forehead_high_hz,
+                )
+                if info["raw_bpm"] != row["ippg_bpm"]:
+                    raise AssertionError(f"raw_bpm {info['raw_bpm']} != ippg_bpm {row['ippg_bpm']}")
+                self.last_tracking = info
+                snr, _ = self_snr_db(stages["frequencies_hz"], stages["power"],
+                                     self.config.forehead_low_hz, self.config.forehead_high_hz,
+                                     peak_hz=peak_hz)
+            else:
+                snr, _ = self_snr_db(stages["frequencies_hz"], stages["power"],
+                                     self.config.forehead_low_hz, self.config.forehead_high_hz)
             quality = quality_level(snr)
             pulse = stages["filtered"]
-        self.latest = Reading(time_s, row["status"], row["reason"], row["ippg_bpm"], snr,
+        else:
+            if self.tracker is not None:
+                self.tracker.reset()
+            self.last_tracking = {}
+        self.latest = Reading(time_s, row["status"], row["reason"], bpm, snr,
                               quality, fps, pulse)
         return self.latest
 

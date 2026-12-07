@@ -214,6 +214,7 @@ function processFrame(source, clock, timestampMs) {
   feedEstimator(clock, measurement?.rgb ?? null);
   draw(polygons, measurement);
   updateStats();
+  return { polygons, measurement };
 }
 
 function onFrame(now, metadata, runId) {
@@ -295,7 +296,8 @@ async function runAvi(file) {
       if (!running || runId !== generation) return;
       const rgba = await reader.readRgba(k);
       context.putImageData(new ImageData(rgba, reader.width, reader.height), 0, 0);
-      processFrame(canvas, k / reader.fps, (k / reader.fps) * 1000);
+      const t = (k + 1) / reader.fps;
+      processFrame(canvas, t, t * 1000);
       await new Promise((resolve) => setTimeout(resolve, 0)); // let the page repaint and the Stop button work
     }
     running = false;
@@ -405,5 +407,93 @@ async function playVideo(url, fps, maxFrames, rate = 0.5) {
   return { frames, seen, duplicates, missing: frames.filter((f) => f === null).length };
 }
 
-window.ippgDebug = { runAvi, playVideo, polygonBox, getReference: () => skinDetector.reference, getEstimator: () => estimator };
+async function openUrlAvi(url) {
+  const head = await fetch(url, { method: "HEAD" });
+  if (!head.ok) throw new Error(`HEAD ${url} failed: ${head.status}`);
+  const size = Number(head.headers.get("content-length"));
+  const blob = {
+    size,
+    slice(a, b) {
+      return {
+        arrayBuffer: () => fetch(url, { headers: { Range: `bytes=${a}-${b - 1}` } }).then((r) => {
+          if (!r.ok) throw new Error(`Range ${a}-${b - 1} failed: ${r.status}`);
+          return r.arrayBuffer();
+        }),
+      };
+    },
+  };
+  return AviReader.open(blob);
+}
+
+async function runAviBatch(url, { subject, maxFrames } = {}) {
+  running = false;
+  stopCamera(stream);
+  stream = null;
+  video.pause();
+  resetTracking();
+  await createLandmarker();
+  const reader = await openUrlAvi(url);
+  const total = maxFrames ? Math.min(maxFrames, reader.frameCount) : reader.frameCount;
+  canvas.width = reader.width;
+  canvas.height = reader.height;
+  document.body.classList.add("live");
+  document.body.classList.remove("mirrored");
+  const frames = [];
+  const countsByStatus = {};
+  const t0 = performance.now();
+  window.ippgDebug.batchProgress = { subject, done: 0, total };
+  for (let k = 0; k < total; k += 1) {
+    const rgba = await reader.readRgba(k);
+    context.putImageData(new ImageData(rgba, reader.width, reader.height), 0, 0);
+    const t = (k + 1) / reader.fps;
+    const { polygons, measurement } = processFrame(canvas, t, t * 1000);
+    const status = polygons ? measurement.status : "face_missing";
+    countsByStatus[status] = (countsByStatus[status] ?? 0) + 1;
+    frames.push({
+      k,
+      t,
+      status,
+      rgb: measurement?.rgb ? Array.from(measurement.rgb) : null,
+      counts: measurement?.parts ? measurement.parts.map((part) => part.count) : null,
+    });
+    window.ippgDebug.batchProgress = { subject, done: k + 1, total };
+  }
+  const elapsedMs = performance.now() - t0;
+  const payload = { subject, fps: reader.fps, frameCount: total, frames, elapsedMs };
+  const res = await fetch(`/a1/result/${subject}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`POST /a1/result/${subject} failed: ${res.status}`);
+  return { subject, frameCount: total, countsByStatus, elapsedMs };
+}
+
+async function snapshotAviFrame(url, k, name) {
+  await createLandmarker();
+  const reader = await openUrlAvi(url);
+  canvas.width = reader.width;
+  canvas.height = reader.height;
+  const rgba = await reader.readRgba(k);
+  context.putImageData(new ImageData(rgba, reader.width, reader.height), 0, 0);
+  const t = (k + 1) / reader.fps;
+  const polygons = detectRegions(canvas, canvas.width, canvas.height, t * 1000);
+  const measurement = polygons ? measureFrame(polygons, t) : null;
+  draw(polygons, measurement);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  const res = await fetch(`/a1/snapshot/${name}.png`, { method: "POST", body: blob });
+  if (!res.ok) throw new Error(`POST /a1/snapshot/${name}.png failed: ${res.status}`);
+  return { k, name, status: polygons ? measurement.status : "face_missing" };
+}
+
+window.ippgDebug = {
+  runAvi,
+  runAviBatch,
+  snapshotAviFrame,
+  playVideo,
+  polygonBox,
+  getReference: () => skinDetector.reference,
+  getEstimator: () => estimator,
+  batchProgress: null,
+};
 setStatus("กด \"เริ่มใช้กล้อง\" หรือเลือกไฟล์วิดีโอ");
