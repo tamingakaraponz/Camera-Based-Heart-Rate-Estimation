@@ -59,7 +59,7 @@ const timing = { frames: 0, since: performance.now(), detectMs: 0, skinMs: 0 };
 
 /** Analysis window picked on the page (seconds). Shorter = first number sooner but less accurate. */
 function chosenWindow() {
-  return Number(windowSelect?.value) || 10;
+  return Number(windowSelect?.value) || 8;
 }
 
 function waitText() {

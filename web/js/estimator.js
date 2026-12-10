@@ -1,11 +1,11 @@
-// Collect one mean skin colour per frame and re-analyse the last 10 s once per second.
+// Collect one mean skin colour per frame and re-analyse the last 8 s once per second.
 // Mirrors LiveEstimator (ippg/live_monitor.py) and the window rules of evaluate()
 // (ippg/replay_realtime.py) with the web settings: fixed 30 FPS, no DWT.
 // No DOM: runs in Node for tests.
 
 import { PAD_FACTOR, SignalError, analyseWindow } from "./signal.js";
 
-export const WINDOW_SECONDS = 10;
+export const WINDOW_SECONDS = 8;
 export const UPDATE_SECONDS = 1;
 export const MAX_GAP_SECONDS = 0.5;
 export const ANALYSIS_FPS = 30;

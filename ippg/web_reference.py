@@ -46,6 +46,9 @@ ARMS = {"dwt": dict(denoise="dwt", fixed_fps=None), "web": dict(denoise="none", 
 
 def subject_folder(subject: int) -> Path:
     matches = sorted(DATASET.glob(f"subject{subject}-*/subject{subject}"))
+    batch2 = DATASET / "ubfc2_batch2" / f"subject{subject}"
+    if not matches and (batch2 / "vid.avi").exists():
+        matches = [batch2]
     if not matches:
         raise FileNotFoundError(f"No folder for subject {subject} under {DATASET}")
     return matches[0]
@@ -91,7 +94,7 @@ def replay(frames: dict, denoise: str, fixed_fps: float | None, keep_stages_at=(
     """Feed cached frames to LiveEstimator; return readings and stages at chosen times."""
 
     config = core.IPPGConfig(show_preview=False, max_duration_seconds=None, denoise=denoise)
-    estimator = live.LiveEstimator(config, fixed_fps=fixed_fps)
+    estimator = live.LiveEstimator(config, window_s=10.0, fixed_fps=fixed_fps)  # golden files were made at 10 s
     readings, stages, wanted = [], {}, list(keep_stages_at)
     for time_s, status, rgb in zip(frames["time_s"], frames["status"], frames["rgb"]):
         value = None if np.any(np.isnan(rgb)) else rgb

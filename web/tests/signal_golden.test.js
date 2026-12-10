@@ -15,7 +15,7 @@ const rows = (name) => fs.readFileSync(goldenPath(name), "utf8").trim().split(/\
 const maxAbs = (a, b) => a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0);
 
 function runEstimator() {
-  const estimator = new LiveEstimator({ padFactor: 1 }) // golden files hold the coarse (pre-B1) answer;
+  const estimator = new LiveEstimator({ windowSeconds: 10, padFactor: 1 }) // golden files hold the coarse (pre-B1) answer;
   const readings = [];
   for (const [t, , r, g, b] of rows("frames.csv")) {
     const reading = estimator.push(Number(t), r === "" ? null : [Number(r), Number(g), Number(b)]);

@@ -18,7 +18,7 @@ function synthetic(bpm, seconds, fps = 30, noise = 0) {
   return frames;
 }
 
-function run(frames, estimator = new LiveEstimator()) {
+function run(frames, estimator = new LiveEstimator({ windowSeconds: 10 })) {
   return frames.map(([t, rgb]) => estimator.push(t, rgb)).filter(Boolean);
 }
 

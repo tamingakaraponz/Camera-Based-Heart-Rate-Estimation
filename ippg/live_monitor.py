@@ -29,7 +29,7 @@ import ippg_v2_refactored as core  # noqa: E402
 from peak_tracker import PeakTracker  # noqa: E402
 from replay_realtime import Observation, TimeBuffer, evaluate  # noqa: E402
 
-WINDOW_SECONDS = 10.0
+WINDOW_SECONDS = 8.0
 UPDATE_SECONDS = 1.0
 MAX_GAP_SECONDS = 0.5  # webcams drop frames more often than files
 PEAK_HALF_WIDTH_HZ = 0.1
