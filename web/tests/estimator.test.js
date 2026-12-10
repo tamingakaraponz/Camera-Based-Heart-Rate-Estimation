@@ -18,7 +18,7 @@ function synthetic(bpm, seconds, fps = 30, noise = 0) {
   return frames;
 }
 
-function run(frames, estimator = new LiveEstimator()) {
+function run(frames, estimator = new LiveEstimator({ windowSeconds: 10 })) {
   return frames.map(([t, rgb]) => estimator.push(t, rgb)).filter(Boolean);
 }
 
@@ -72,4 +72,28 @@ test("self-SNR and quality light follow the thresholds", () => {
   assert.ok(selfSnrDb(f, new Float64Array(501).fill(1))[0] < -5);
   assert.ok(Number.isNaN(selfSnrDb(f, new Float64Array(501))[0]));
   assert.deepEqual([5, 0, -1, -2, -2.1, NaN, null, Infinity].map(qualityLevel), ["good", "good", "fair", "fair", "poor", "unknown", "unknown", "good"]);
+});
+
+function estimatedReadings(options, bpm = 75) {
+  const estimator = new LiveEstimator({ windowSeconds: 10, ...options });
+  return synthetic(bpm, 13, 30, 0.02).map(([t, rgb]) => estimator.push(t, rgb)).filter((r) => r && r.status === "estimated");
+}
+
+test("B1 zero-padding moves the reading toward the true rate, within one coarse bin", () => {
+  const coarse = estimatedReadings({ padFactor: 1 }).at(-1);
+  const fine = estimatedReadings({ padFactor: 8 }).at(-1);
+  assert.ok(Math.abs(fine.bpm - 75) < Math.abs(coarse.bpm - 75));
+  assert.ok(Math.abs(fine.bpm - coarse.bpm) <= 6 + 1e-9);
+  assert.equal(coarse.bpm, coarse.stages.coarseBpm);
+  assert.equal(fine.stages.coarseBpm, coarse.bpm);
+});
+
+test("displayed BPM is an EMA (0.6 new + 0.4 previous) and resets when estimates stop", () => {
+  const readings = estimatedReadings({ displayAlpha: 0.6 });
+  let shown = readings[0].bpm;
+  assert.equal(readings[0].displayBpm, shown);
+  for (const r of readings.slice(1)) {
+    shown = 0.6 * r.bpm + 0.4 * shown;
+    assert.ok(Math.abs(r.displayBpm - shown) < 1e-12);
+  }
 });

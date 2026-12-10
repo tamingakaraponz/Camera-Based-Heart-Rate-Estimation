@@ -122,5 +122,43 @@ class LiveEstimatorTests(unittest.TestCase):
         estimator.push(0.5, np.array([180.0, 120.0, 100.0]))  # earlier time is fine after reset
 
 
+class ZeroPadTests(unittest.TestCase):
+    """B1: zero-padding x8 reads a peak that falls between the 6 BPM-wide bins of a 10 s window."""
+
+    def run_web(self, bpm, **kwargs):
+        config = core.IPPGConfig(show_preview=False, denoise="none")
+        estimator = live.LiveEstimator(config, window_s=10.0, fixed_fps=30.0, **kwargs)
+        times = np.arange(1, 30 * 13) / 30.0
+        readings = [r for t, v in zip(times, synthetic_rgb(times, bpm, noise=0.02))
+                    if (r := estimator.push(float(t), v)) is not None]
+        return [r for r in readings if r.status == "estimated"]
+
+    def test_padding_moves_the_reading_closer_to_the_true_rate(self):
+        coarse = self.run_web(75.0, pad_factor=1)[-1].bpm
+        fine = self.run_web(75.0, pad_factor=8)[-1].bpm
+        self.assertLess(abs(fine - 75.0), abs(coarse - 75.0))
+        self.assertLessEqual(abs(fine - coarse), 6.0 + 1e-9)  # stays within one coarse bin
+
+    def test_pad_factor_one_is_the_old_answer(self):
+        config = core.IPPGConfig(show_preview=False, denoise="none")
+        estimator = live.LiveEstimator(config, window_s=10.0, fixed_fps=30.0, pad_factor=1)
+        times = np.arange(1, 30 * 13) / 30.0
+        for t, v in zip(times, synthetic_rgb(times, 75.0, noise=0.02)):
+            reading = estimator.push(float(t), v)
+            if reading is not None and reading.status == "estimated":
+                s = estimator.last_stages
+                coarse = core.estimate_heart_rate(s["frequencies_hz"], np.sqrt(s["power"]),
+                                                  config.forehead_low_hz, config.forehead_high_hz)
+                self.assertEqual(reading.bpm, coarse)
+
+    def test_display_is_an_ema_of_the_readings(self):
+        readings = self.run_web(75.0, display_alpha=0.6)
+        self.assertEqual(readings[0].display_bpm, readings[0].bpm)
+        shown = readings[0].bpm
+        for reading in readings[1:]:
+            shown = 0.6 * reading.bpm + 0.4 * shown
+            self.assertAlmostEqual(reading.display_bpm, shown)
+
+
 if __name__ == "__main__":
     unittest.main()

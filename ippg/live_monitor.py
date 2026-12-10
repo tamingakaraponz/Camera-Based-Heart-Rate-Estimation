@@ -29,10 +29,17 @@ import ippg_v2_refactored as core  # noqa: E402
 from peak_tracker import PeakTracker  # noqa: E402
 from replay_realtime import Observation, TimeBuffer, evaluate  # noqa: E402
 
-WINDOW_SECONDS = 10.0
+WINDOW_SECONDS = 8.0
 UPDATE_SECONDS = 1.0
 MAX_GAP_SECONDS = 0.5  # webcams drop frames more often than files
 PEAK_HALF_WIDTH_HZ = 0.1
+# B1: read the peak on an 8x zero-padded FFT, searching only +-1 coarse bin around the
+# coarse peak (refines WHERE the peak is, never picks another one).  1 = old behaviour.
+# Dev subjects 5 8 12 13 14 15, 8 s window: 93.7% -> 96.5% within 5 BPM (outputs/b1).
+PAD_FACTOR = 8
+# Display only: exponential smoothing of the shown BPM, shown = a*new + (1-a)*previous
+# (same convention as landmark_ema_alpha).  Scoring always uses the unsmoothed bpm.
+DISPLAY_EMA_ALPHA = 0.6
 # Traffic-light cut-offs for the video's own SNR.  From the six development
 # clips (outputs/live_monitor_check): at <= -2 dB only 78% of readings were
 # within 5 BPM of the PPG; above that 98-100%.  Re-check with a real webcam.
@@ -65,6 +72,30 @@ def self_snr_db(frequencies: np.ndarray, power: np.ndarray, low_hz: float, high_
     if power[noise].sum() <= 0:
         return float("inf"), peak
     return float(10 * np.log10(power[signal].sum() / power[noise].sum())), peak
+
+
+def refine_peak_zeropad(time_seconds: np.ndarray, signal: np.ndarray, fps: float,
+                        coarse_frequencies: np.ndarray, peak_hz: float,
+                        low_hz: float, high_hz: float, pad_factor: int = PAD_FACTOR) -> float:
+    """Peak in Hz read on a ``pad_factor``-times zero-padded FFT, within +-1 coarse bin of ``peak_hz``.
+
+    Uses exactly the resampling and mean-centring of ``core.calculate_spectrum``; with
+    ``pad_factor`` <= 1 the coarse peak is returned unchanged.
+    """
+
+    if pad_factor <= 1:
+        return float(peak_hz)
+    uniform_time = np.arange(time_seconds[0], time_seconds[-1], 1.0 / fps)
+    centred = np.interp(uniform_time, time_seconds, signal)
+    centred = centred - centred.mean()
+    size = centred.size * int(pad_factor)
+    fine_power = np.abs(np.fft.rfft(centred, n=size)) ** 2
+    fine_f = np.fft.rfftfreq(size, d=1.0 / fps)
+    spacing = coarse_frequencies[1] - coarse_frequencies[0]
+    near = (np.abs(fine_f - peak_hz) <= spacing + 1e-12) & (fine_f >= low_hz) & (fine_f <= high_hz)
+    if not np.any(near):
+        return float(peak_hz)
+    return float(fine_f[near][np.argmax(fine_power[near])])
 
 
 def quality_level(snr_db: float) -> str:
@@ -128,6 +159,7 @@ class Reading:
     quality: str
     fps: float
     pulse: np.ndarray | None
+    display_bpm: float | None = None  # smoothed for the screen; None when not estimated
 
 
 class LiveEstimator:
@@ -136,12 +168,16 @@ class LiveEstimator:
     def __init__(self, config: core.IPPGConfig, window_s: float = WINDOW_SECONDS,
                  update_s: float = UPDATE_SECONDS, max_gap_s: float = MAX_GAP_SECONDS,
                  fixed_fps: float | None = None, tracking: bool = False,
-                 tracker_settings: dict | None = None):
+                 tracker_settings: dict | None = None, pad_factor: int = PAD_FACTOR,
+                 display_alpha: float = DISPLAY_EMA_ALPHA):
         """``fixed_fps`` resamples every window to that rate instead of the measured one
-        (the web version uses 30 so its filter coefficients never change)."""
+        (the web version uses 30 so its filter coefficients never change).
+        ``pad_factor`` 1 turns B1 off; ``display_alpha`` 1 turns display smoothing off."""
 
         self.config, self.window_s, self.update_s, self.max_gap_s = config, window_s, update_s, max_gap_s
         self.fixed_fps = fixed_fps
+        self.pad_factor = int(pad_factor)
+        self.display_alpha = float(display_alpha)
         self.tracking = tracking
         self.tracker = PeakTracker(**(tracker_settings or {})) if tracking else None
         self.last_stages: dict = {}
@@ -152,6 +188,7 @@ class LiveEstimator:
         self.buffer = TimeBuffer(self.window_s)
         self.next_update: float | None = None
         self.latest: Reading | None = None
+        self.display_bpm: float | None = None
         if self.tracker is not None:
             self.tracker.reset()
         self.last_tracking = {}
@@ -175,6 +212,7 @@ class LiveEstimator:
         pulse = None
         bpm = row["ippg_bpm"]
         if row["status"] == "estimated":
+            low, high = self.config.forehead_low_hz, self.config.forehead_high_hz
             if self.tracker is not None:
                 bpm, peak_hz, info = self.tracker.update(
                     stages["frequencies_hz"],
@@ -185,20 +223,24 @@ class LiveEstimator:
                 if info["raw_bpm"] != row["ippg_bpm"]:
                     raise AssertionError(f"raw_bpm {info['raw_bpm']} != ippg_bpm {row['ippg_bpm']}")
                 self.last_tracking = info
-                snr, _ = self_snr_db(stages["frequencies_hz"], stages["power"],
-                                     self.config.forehead_low_hz, self.config.forehead_high_hz,
-                                     peak_hz=peak_hz)
+                snr, _ = self_snr_db(stages["frequencies_hz"], stages["power"], low, high, peak_hz=peak_hz)
             else:
-                snr, _ = self_snr_db(stages["frequencies_hz"], stages["power"],
-                                     self.config.forehead_low_hz, self.config.forehead_high_hz)
+                snr, peak_hz = self_snr_db(stages["frequencies_hz"], stages["power"], low, high)
+            if self.pad_factor > 1:
+                bpm = 60.0 * refine_peak_zeropad(stages["time_seconds"], stages["filtered"], fps,
+                                                 stages["frequencies_hz"], peak_hz, low, high, self.pad_factor)
             quality = quality_level(snr)
             pulse = stages["filtered"]
+            self.display_bpm = bpm if self.display_bpm is None else (
+                self.display_alpha * bpm + (1 - self.display_alpha) * self.display_bpm)
         else:
             if self.tracker is not None:
                 self.tracker.reset()
             self.last_tracking = {}
+            self.display_bpm = None
         self.latest = Reading(time_s, row["status"], row["reason"], bpm, snr,
-                              quality, fps, pulse)
+                              quality, fps, pulse,
+                              self.display_bpm if row["status"] == "estimated" else None)
         return self.latest
 
 
@@ -212,7 +254,8 @@ def draw_overlay(frame: np.ndarray, reading: Reading | None, message: str) -> np
     put("Heart rate", 36)
     if reading is not None and reading.status == "estimated" and reading.bpm is not None:
         colour = QUALITY_COLOURS.get(reading.quality, QUALITY_COLOURS["unknown"])
-        put(f"{reading.bpm:5.1f}", 110, 2.0, colour, 3)
+        shown = reading.bpm if reading.display_bpm is None else reading.display_bpm
+        put(f"{shown:5.1f}", 110, 2.0, colour, 3)
         put("BPM", 140)
         cv2.circle(panel, (30, 180), 12, colour, -1)
         put(f"{reading.quality}  SNR {reading.snr_db:+.1f} dB", 186, 0.55, x=52)
@@ -249,6 +292,7 @@ def main() -> None:
     parser.add_argument("--camera", type=int, default=0)
     parser.add_argument("--video", type=Path, default=None, help="Play a file instead of the webcam")
     parser.add_argument("--window", type=float, default=WINDOW_SECONDS, help="Seconds analysed per reading")
+    parser.add_argument("--pad-factor", type=int, default=PAD_FACTOR, help="Zero-padding for the peak (1 = off)")
     parser.add_argument("--seconds", type=float, default=None, help="Stop after this many seconds")
     parser.add_argument("--no-window", action="store_true", help="No display (for tests); prints readings")
     parser.add_argument("--log", type=Path, default=None, help="Write one CSV row per reading")
@@ -262,7 +306,7 @@ def main() -> None:
     file_fps = float(capture.get(cv2.CAP_PROP_FPS)) if from_file else 0.0
     tracker = core._create_region_tracker(config)
     detector = core.create_skin_detector(config)
-    estimator = LiveEstimator(config, window_s=args.window)
+    estimator = LiveEstimator(config, window_s=args.window, pad_factor=args.pad_factor)
     log_rows = []
     start = time.perf_counter()
     last_ms = -1

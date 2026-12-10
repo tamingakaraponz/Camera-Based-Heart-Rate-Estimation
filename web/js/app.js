@@ -162,7 +162,7 @@ function feedEstimator(timeSeconds, rgb) {
 
 function showReading(reading) {
   const estimated = reading.status === "estimated";
-  bpmText.textContent = estimated ? String(Math.round(reading.bpm)) : "--";
+  bpmText.textContent = estimated ? String(Math.round(reading.displayBpm ?? reading.bpm)) : "--";
   lightDot.className = `light ${reading.quality}`;
   qualityText.textContent = estimated
     ? `${QUALITY_TEXT[reading.quality]} (SNR ${reading.snrDb.toFixed(1)} dB)`

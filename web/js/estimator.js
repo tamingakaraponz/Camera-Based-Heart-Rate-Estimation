@@ -1,21 +1,26 @@
-// Collect one mean skin colour per frame and re-analyse the last 10 s once per second.
+// Collect one mean skin colour per frame and re-analyse the last 8 s once per second.
 // Mirrors LiveEstimator (ippg/live_monitor.py) and the window rules of evaluate()
 // (ippg/replay_realtime.py) with the web settings: fixed 30 FPS, no DWT.
 // No DOM: runs in Node for tests.
 
-import { SignalError, analyseWindow } from "./signal.js";
+import { PAD_FACTOR, SignalError, analyseWindow } from "./signal.js";
 
-export const WINDOW_SECONDS = 10;
+export const WINDOW_SECONDS = 8;
 export const UPDATE_SECONDS = 1;
 export const MAX_GAP_SECONDS = 0.5;
 export const ANALYSIS_FPS = 30;
+// Shown BPM = a * new + (1 - a) * previous (live_monitor.DISPLAY_EMA_ALPHA); 1 = no smoothing.
+export const DISPLAY_EMA_ALPHA = 0.6;
 
 export class LiveEstimator {
-  constructor({ windowSeconds = WINDOW_SECONDS, updateSeconds = UPDATE_SECONDS, maxGapSeconds = MAX_GAP_SECONDS, fps = ANALYSIS_FPS } = {}) {
+  constructor({ windowSeconds = WINDOW_SECONDS, updateSeconds = UPDATE_SECONDS, maxGapSeconds = MAX_GAP_SECONDS, fps = ANALYSIS_FPS,
+               padFactor = PAD_FACTOR, displayAlpha = DISPLAY_EMA_ALPHA } = {}) {
     this.windowSeconds = windowSeconds;
     this.updateSeconds = updateSeconds;
     this.maxGapSeconds = maxGapSeconds;
     this.fps = fps;
+    this.padFactor = padFactor;
+    this.displayAlpha = displayAlpha;
     this.reset();
   }
 
@@ -25,6 +30,7 @@ export class LiveEstimator {
     this.firstValidTime = null;
     this.nextUpdate = null;
     this.latest = null;
+    this.displayBpm = null;
   }
 
   /** Add one frame (rgb null when unusable). Returns a new reading once per update interval, else null. */
@@ -38,13 +44,21 @@ export class LiveEstimator {
     if (this.nextUpdate === null) this.nextUpdate = timeS + this.updateSeconds;
     if (timeS + 1e-9 < this.nextUpdate) return null;
     this.nextUpdate = timeS + this.updateSeconds;
-    this.latest = this.evaluate(timeS);
+    const reading = this.evaluate(timeS);
+    if (reading.status === "estimated") {
+      this.displayBpm = this.displayBpm === null ? reading.bpm
+        : this.displayAlpha * reading.bpm + (1 - this.displayAlpha) * this.displayBpm;
+      reading.displayBpm = this.displayBpm;
+    } else {
+      this.displayBpm = null;
+    }
+    this.latest = reading;
     return this.latest;
   }
 
   evaluate(now) {
     const { fps, windowSeconds } = this;
-    const reading = { timeS: now, status: "collecting", reason: "insufficient_history", bpm: null, snrDb: null,
+    const reading = { timeS: now, status: "collecting", reason: "insufficient_history", bpm: null, displayBpm: null, snrDb: null,
                       quality: "unknown", fps, pulse: null, frequencies: null, power: null };
     const valid = this.items.filter((o) => o.rgb && now - windowSeconds < o.t && o.t <= now + 1e-9);
     if (this.firstValidTime !== null && now - this.firstValidTime >= windowSeconds - 1 / fps - 1e-8) {
@@ -59,7 +73,7 @@ export class LiveEstimator {
         reading.reason = "input_gap";
       } else {
         try {
-          const result = analyseWindow(valid.map((o) => o.t), valid.map((o) => o.rgb), fps);
+          const result = analyseWindow(valid.map((o) => o.t), valid.map((o) => o.rgb), fps, { padFactor: this.padFactor });
           Object.assign(reading, { status: "estimated", reason: "", bpm: result.bpm, snrDb: result.snrDb,
                                    quality: result.quality, pulse: result.filtered, frequencies: result.frequencies,
                                    power: result.power, stages: result });
