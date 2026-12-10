@@ -12,6 +12,7 @@ export const POS_EPSILON = 1e-8;         // IPPGConfig.pos_epsilon
 export const PEAK_HALF_WIDTH_HZ = 0.1;
 export const GOOD_SNR_DB = 0.0;
 export const FAIR_SNR_DB = -2.0;
+export const PAD_FACTOR = 8;             // live_monitor.PAD_FACTOR (B1); 1 = off
 export { BAND_HZ };
 
 /** A condition Python reports with ValueError (not enough data, flat pulse...): a normal "no reading". */
@@ -122,11 +123,8 @@ export function bandpassFiltfilt(signal) {
   return y.slice(pad, pad + n);
 }
 
-/**
- * Positive-frequency spectrum of a mean-centred signal on a uniform grid at `fps`, like
- * calculate_spectrum (np.fft.rfft).  A direct DFT: ~300 samples x 150 bins, fast enough once a second.
- */
-export function calculateSpectrum(grid, signal, fps) {
+/** Resampled, mean-centred signal exactly as calculate_spectrum uses it. */
+function uniformCentred(grid, signal, fps) {
   const step = 1 / fps;
   // np.arange(start, stop, step) has ceil((stop - start) / step) points, in plain floating point.
   const count = Math.ceil((grid[grid.length - 1] - grid[0]) / step);
@@ -134,7 +132,18 @@ export function calculateSpectrum(grid, signal, fps) {
   const times = new Float64Array(count);
   for (let i = 0; i < count; i += 1) times[i] = grid[0] + i * step;
   const uniform = interp(times, grid, signal);
-  const centred = uniform.map((v) => v - mean(uniform));
+  const m = mean(uniform);
+  return uniform.map((v) => v - m);
+}
+
+/**
+ * Positive-frequency spectrum of a mean-centred signal on a uniform grid at `fps`, like
+ * calculate_spectrum (np.fft.rfft).  A direct DFT: ~300 samples x 150 bins, fast enough once a second.
+ */
+export function calculateSpectrum(grid, signal, fps) {
+  const step = 1 / fps;
+  const centred = uniformCentred(grid, signal, fps);
+  const count = centred.length;
   const bins = Math.floor(count / 2) + 1;
   const binSpacing = 1.0 / (count * step);
   const frequencies = new Float64Array(bins);
@@ -165,6 +174,38 @@ export function estimateHeartRate(frequencies, power, lowHz = BAND_HZ[0], highHz
   if (best < 0) throw new SignalError("The FFT contains no bins inside the heart-rate range.");
   if (Math.sqrt(power[best]) <= 1e-12) throw new SignalError("No usable spectral peak in the heart-rate range; BPM is unavailable.");
   return frequencies[best] * 60;
+}
+
+/**
+ * B1, like refine_peak_zeropad (ippg/live_monitor.py): the peak in Hz on a `padFactor`-times
+ * zero-padded FFT, searching only +-1 coarse bin around `peakHz`.  Only those ~2*padFactor+1
+ * fine bins are computed (the padded zeros add nothing to the sums), so it costs about as
+ * much as 17 coarse bins.  padFactor <= 1 returns `peakHz` unchanged.
+ */
+export function refinePeakZeropad(grid, signal, fps, coarseFrequencies, peakHz, lowHz = BAND_HZ[0], highHz = BAND_HZ[1], padFactor = PAD_FACTOR) {
+  if (padFactor <= 1) return peakHz;
+  const centred = uniformCentred(grid, signal, fps);
+  const size = centred.length * padFactor;
+  const binSpacing = 1.0 / (size * (1 / fps)); // np.fft.rfftfreq(size, d=1/fps)
+  const spacing = coarseFrequencies[1] - coarseFrequencies[0];
+  const first = Math.max(0, Math.floor((peakHz - spacing) / binSpacing) - 1);
+  const last = Math.min(Math.floor(size / 2), Math.ceil((peakHz + spacing) / binSpacing) + 1);
+  let bestHz = peakHz;
+  let bestPower = -1;
+  for (let k = first; k <= last; k += 1) {
+    const f = k * binSpacing;
+    if (!(Math.abs(f - peakHz) <= spacing + 1e-12 && f >= lowHz && f <= highHz)) continue;
+    let re = 0;
+    let im = 0;
+    for (let n = 0; n < centred.length; n += 1) {
+      const angle = (2 * Math.PI * ((k * n) % size)) / size;
+      re += centred[n] * Math.cos(angle);
+      im -= centred[n] * Math.sin(angle);
+    }
+    const p = re * re + im * im;
+    if (p > bestPower) { bestPower = p; bestHz = f; } // first maximum wins, like np.argmax
+  }
+  return bestHz;
 }
 
 /** [snr dB, peak Hz] from the video spectrum alone: signal = peak and 2x peak (+-0.1 Hz), noise = rest of band. */
@@ -199,7 +240,7 @@ export function qualityLevel(snrDb) {
 }
 
 /** Whole chain for one window of [r,g,b] samples with times: everything the page and the tests need. */
-export function analyseWindow(times, rgb, fps) {
+export function analyseWindow(times, rgb, fps, { padFactor = 1 } = {}) {
   const { grid, rgb: resampled } = resampleToFps(times, rgb, fps);
   const pos = calculatePos(resampled, fps);
   if (peakToPeak(pos) <= 1e-12) throw new SignalError("Pulse is flat; insufficient signal to estimate BPM.");
@@ -208,7 +249,8 @@ export function analyseWindow(times, rgb, fps) {
     throw new SignalError("Filtered pulse is invalid or flat; cannot estimate BPM.");
   }
   const { frequencies, power } = calculateSpectrum(grid, filtered, fps);
-  const bpm = estimateHeartRate(frequencies, power);
-  const [snrDb] = selfSnrDb(frequencies, power);
-  return { grid, resampledRgb: resampled, pos, filtered, frequencies, power, bpm, snrDb, quality: qualityLevel(snrDb) };
+  const coarseBpm = estimateHeartRate(frequencies, power);
+  const [snrDb, peakHz] = selfSnrDb(frequencies, power);
+  const bpm = padFactor > 1 ? 60 * refinePeakZeropad(grid, filtered, fps, frequencies, peakHz, BAND_HZ[0], BAND_HZ[1], padFactor) : coarseBpm;
+  return { grid, resampledRgb: resampled, pos, filtered, frequencies, power, coarseBpm, bpm, snrDb, quality: qualityLevel(snrDb) };
 }

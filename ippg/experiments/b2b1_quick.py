@@ -50,7 +50,7 @@ def replay(subject: int, window_s: float, ratio: float | None) -> dict[float, di
     frames = web.extract_frames(subject, core.IPPGConfig(show_preview=False, max_duration_seconds=None))
     config = core.IPPGConfig(show_preview=False, max_duration_seconds=None, denoise="none")
     low, high = config.forehead_low_hz, config.forehead_high_hz
-    estimator = live.LiveEstimator(config, window_s=window_s, fixed_fps=web.WEB_FPS, tracking=ratio is not None,
+    estimator = live.LiveEstimator(config, window_s=window_s, fixed_fps=web.WEB_FPS, tracking=ratio is not None, pad_factor=1,
                                    tracker_settings=None if ratio is None else {"close_ratio": ratio})
     reference = load_reference(web.subject_folder(subject) / "ground_truth.txt")
     out = {}

@@ -45,7 +45,7 @@ def replay(subject: int) -> list[dict]:
     frames = web.extract_frames(subject, core.IPPGConfig(show_preview=False, max_duration_seconds=None))
     config = core.IPPGConfig(show_preview=False, max_duration_seconds=None, denoise="none")
     low, high = config.forehead_low_hz, config.forehead_high_hz
-    estimator = live.LiveEstimator(config, window_s=WINDOW_S, fixed_fps=web.WEB_FPS)
+    estimator = live.LiveEstimator(config, window_s=WINDOW_S, fixed_fps=web.WEB_FPS, pad_factor=1)
     ref = load_reference(web.subject_folder(subject) / "ground_truth.txt")
     rows = []
     for t, status, rgb in zip(frames["time_s"], frames["status"], frames["rgb"]):

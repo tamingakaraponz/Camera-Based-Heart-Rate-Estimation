@@ -37,6 +37,7 @@ def run_stream(frames: dict, window_s: float, tracking: bool, tracker_settings: 
         fixed_fps=WEB_FPS,
         tracking=tracking,
         tracker_settings=tracker_settings,
+        pad_factor=1,
     )
     readings = []
     infos = []
