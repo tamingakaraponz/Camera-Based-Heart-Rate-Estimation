@@ -36,6 +36,8 @@ const traceContext = traceCanvas.getContext("2d");
 const adviceText = document.getElementById("advice");
 const exportButton = document.getElementById("export");
 const clockText = document.getElementById("clock");
+const clipButton = document.getElementById("clip");
+const recordBox = document.getElementById("record");
 const COMPRESSED_FILE_ADVICE = "ไฟล์นี้ถูกบีบอัด (.mp4/.webm) ซึ่งลบการเปลี่ยนสีเล็กๆ ของชีพจรทิ้ง ผลอาจคลาดเคลื่อนมาก แนะนำใช้กล้องสด หรือไฟล์ .avi ที่ไม่บีบอัด";
 const LOW_LIGHT_ADVICE = "แสงน้อยเกินไป เพิ่มแสงที่ใบหน้า เช่น หันหน้าเข้าหาหน้าต่างหรือโคมไฟ";
 let compressedSource = false;
@@ -69,6 +71,77 @@ const LOG_LIMIT = 30 * 60 * 30; // about 30 minutes at 30 FPS
 let log = [];
 let logStart = null; // clock value of the first frame, so t_s starts at 0
 let logStartedAt = null; // wall-clock time of the first frame (ISO), to line up with a screen recording
+
+// Optional clip of what the program sees (the canvas: frame + regions + skin tint), recorded in this
+// tab only.  It starts on the first logged frame, so clip time ~= t_s in the CSV.
+const CLIP_MAX_SECONDS = 5 * 60;
+let recorder = null;
+let clipChunks = [];
+let clipBlob = null;
+let clipType = "";
+let clipTimer = null;
+
+function pickClipType() {
+  if (typeof MediaRecorder === "undefined") return null;
+  for (const type of ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]) {
+    if (MediaRecorder.isTypeSupported?.(type)) return type;
+  }
+  return "";
+}
+
+function startClip() {
+  const type = pickClipType();
+  if (type === null || !canvas.captureStream) {
+    setStatus("เบราว์เซอร์นี้อัดคลิปไม่ได้ แต่ยังดาวน์โหลด CSV ได้");
+    return;
+  }
+  clipChunks = [];
+  clipBlob = null;
+  const rec = new MediaRecorder(canvas.captureStream(30), { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 4_000_000 });
+  rec.ondataavailable = (event) => { if (event.data?.size && rec === recorder) clipChunks.push(event.data); };
+  rec.onstop = () => {
+    if (rec !== recorder) return;
+    clipType = rec.mimeType || type || "video/webm";
+    clipBlob = clipChunks.length ? new Blob(clipChunks, { type: clipType }) : null;
+    clipChunks = [];
+    recorder = null;
+    clipButton.disabled = !clipBlob;
+  };
+  recorder = rec;
+  rec.start(1000);
+  clipTimer = setTimeout(() => stopClip(), CLIP_MAX_SECONDS * 1000);
+}
+
+/** keep=false throws the clip away (a new run started). */
+function stopClip(keep = true) {
+  clearTimeout(clipTimer);
+  if (!recorder) return;
+  if (!keep) {
+    const old = recorder;
+    recorder = null;
+    clipChunks = [];
+    if (old.state !== "inactive") old.stop();
+    return;
+  }
+  if (recorder.state !== "inactive") recorder.stop();
+}
+
+function downloadClip() {
+  if (!clipBlob) return;
+  const ext = clipType.includes("mp4") ? "mp4" : "webm";
+  saveBlob(clipBlob, `ippg_${(logStartedAt ?? new Date().toISOString()).replace(/[:.]/g, "-")}.${ext}`);
+}
+
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 /** Analysis window picked on the page (seconds). Shorter = first number sooner but less accurate. */
 function chosenWindow() {
@@ -228,6 +301,7 @@ function logFrame(clock, status, measurement, reading) {
   if (logStart === null) {
     logStart = clock;
     logStartedAt = new Date().toISOString();
+    if (recordBox.checked) startClip();
   }
   const t = clock - logStart;
   clockText.textContent = `t = ${t.toFixed(1)} s`;
@@ -249,7 +323,7 @@ function csvCell(value, digits) {
 
 function buildCsv() {
   const lines = [
-    `# iPPG web log; started ${logStartedAt}; window ${estimator.windowSeconds} s; ${navigator.userAgent.replace(/[\r\n]/g, " ")}`,
+    `# iPPG web log; started ${logStartedAt}; window ${estimator.windowSeconds} s; clip ${recordBox.checked ? "recorded from t_s=0" : "off"}; ${navigator.userAgent.replace(/[\r\n]/g, " ")}`,
     CSV_HEADER.join(","),
   ];
   for (const row of log) {
@@ -268,15 +342,7 @@ function buildCsv() {
 
 function downloadCsv() {
   if (!log.length) return;
-  const blob = new Blob([buildCsv()], { type: "text/csv" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `ippg_${(logStartedAt ?? new Date().toISOString()).replace(/[:.]/g, "-")}.csv`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveBlob(new Blob([buildCsv()], { type: "text/csv" }), `ippg_${(logStartedAt ?? new Date().toISOString()).replace(/[:.]/g, "-")}.csv`);
 }
 
 /** Everything done for one picture that is already on the canvas: face, skin, estimator, drawing. */
@@ -336,6 +402,9 @@ function resetTracking() {
   logStartedAt = null;
   clockText.textContent = "t = 0.0 s";
   exportButton.disabled = true;
+  stopClip(false);
+  clipBlob = null;
+  clipButton.disabled = true;
 }
 
 async function run(startSource) {
@@ -422,9 +491,11 @@ stopButton.addEventListener("click", () => {
   stopCamera(stream);
   stream = null;
   video.pause();
+  stopClip();
   document.body.classList.remove("live");
   setStatus("หยุดแล้ว กล้องปิดแล้ว");
 });
+clipButton.addEventListener("click", downloadClip);
 exportButton.addEventListener("click", downloadCsv);
 fileInput.addEventListener("change", () => {
   const file = fileInput.files?.[0];
