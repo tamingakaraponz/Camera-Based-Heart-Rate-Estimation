@@ -29,8 +29,10 @@
     <div class="controls">
       <button id="start" type="button">เริ่มใช้กล้อง</button>
       <button id="stop" class="secondary" type="button">หยุด</button>
+      <button id="clip" class="secondary" type="button" disabled title="คลิปภาพที่โปรแกรมเห็น (มีกรอบหน้าผาก/แก้มและพิกเซลผิว) เวลาในคลิปตรงกับ t_s ในไฟล์ CSV">ดาวน์โหลดคลิป</button>
       <button id="export" class="secondary" type="button" disabled title="ดาวน์โหลดค่าสีผิวทุกเฟรมและค่าชีพจรทุกวินาทีเป็นไฟล์ CSV (สร้างในเครื่อง ไม่ส่งไปไหน)">ดาวน์โหลดข้อมูล (CSV)</button>
       <label class="file">หรือเลือกไฟล์วิดีโอ (แนะนำ .avi แบบไม่บีบอัด; .mp4 .webm อาจคลาดเคลื่อนมาก) <input id="file" type="file" accept="video/*,.avi"></label>
+      <label class="file"><input id="record" type="checkbox"> อัดคลิปไปด้วย (เก็บในเครื่องนี้เท่านั้น สูงสุด 5 นาที)</label>
       <label class="file">ช่วงวัด
         <select id="window" title="สั้น = ได้ตัวเลขแรกเร็วขึ้น แต่แม่นน้อยลง">
           <option value="6">6 วินาที (เร็ว แม่นน้อยลง)</option>
