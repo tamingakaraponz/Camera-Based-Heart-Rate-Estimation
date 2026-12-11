@@ -1,1 +1,1 @@
-"""Skin-pixel selection test bench (see docs/plans/ROI_SELECTION_REDESIGN_TH.md)."""
+"""Contact-PPG reference helpers used to score the camera estimate."""

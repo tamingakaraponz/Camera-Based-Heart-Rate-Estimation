@@ -1,177 +1,135 @@
 # Camera-Based Heart Rate Estimation
 
-A research prototype that estimates heart rate from facial video using imaging photoplethysmography (iPPG). The project extracts changes in facial skin color, produces a pulse signal, and compares the results with contact photoplethysmography (PPG) recordings.
+**Measure heart rate from a face video, without touching the person. It runs fully in the browser, so the video never leaves the device.**
 
-## Motivation
+<!-- TODO: add the live demo link and a screenshot of the web app measuring -->
 
-Camera-based pulse measurement could make contactless heart-rate estimation more accessible. This project investigates how signal processing choices and short measurement windows affect the estimated pulse signal and heart rate.
+![Pipeline: face video to heart rate in 6 steps](assets/pipeline.png)
 
-## Processing Pipeline
-
-```
-Facial video → face tracking and skin regions → RGB signals → POS → band-pass filtering → FFT → estimated heart rate
-```
-
-The current video-file workflow uses facial regions from the forehead and cheeks. Experimental scripts also compare POS and CHROM, template-based BPM estimation, and measurements over 5-, 10-, and 15-second windows.
-
-The main workflow filters and searches for heart rate in **0.6–3.0 Hz (36–180 BPM)**. Historical experiments may explicitly use the earlier 0.6–2.0 Hz range.
-
-## Project Structure
-
-```
-├── ippg/
-│   ├── run_ippg.py                  # Entry point for video processing
-│   ├── ippg_v2_refactored.py        # Core pipeline: face detection, skin mask, POS, DWT, bandpass, FFT
-│   ├── analyze_ground_truth.py      # Read and analyze reference PPG from ground_truth.txt
-│   ├── replay_realtime.py           # Frame-by-frame replay from recorded video
-│   ├── signal_recording.py          # Record signals, plots, and metadata
-│   ├── live_monitor.py              # Sliding-window estimator (same steps as the web demo)
-│   ├── peak_tracker.py              # Optional peak tracking (off by default)
-│   ├── web_reference.py             # Replays recorded video through the web-equivalent estimator
-│   ├── skin_select/                 # Skin-pixel selection (S3+F2) and its study
-│   ├── tests/                       # Unit tests
-│   ├── experiments/                 # One-off research scripts (benchmarks, comparisons, quick checks)
-│   └── web_tools/                   # Generate and check the web demo's reference ("golden") files
-├── web/                             # On-device browser demo (MediaPipe + POS), see web/README.md
-├── docs/                            # Plans, reports and research notes, see docs/README.md
-├── requirements-ippg.txt            # Python dependencies
-└── README.md
-```
-
-## Documentation
-
-| Read this | For |
+| | |
 |---|---|
-| [docs/reports/ROI_MEDIAPIPE_EXPERIMENT_REPORT_TH.md](docs/reports/ROI_MEDIAPIPE_EXPERIMENT_REPORT_TH.md) | Main experiment report on facial skin selection (Thai) |
-| [web/README.md](web/README.md) | How the browser demo works and how to test it |
-| [ippg/README.md](ippg/README.md) | Python component interface and invariants |
-| [docs/README.md](docs/README.md) | Index of all plans, reports and research notes |
+| **97.4 %** | of readings within ±5 BPM of a contact pulse sensor (11 subjects, 8-second window) |
+| **100 %** | of the numbers actually shown on screen, after hiding readings with poor signal quality |
+| **Same result in Python and JavaScript** | the browser version gives the same BPM as the Python version on every reading tested |
 
-## Installation
+> Research prototype built during my SCiUS project. Not a medical device.
 
-### Prerequisites
+---
 
-- Python compatible with the pinned packages in `requirements-ippg.txt`. Local experiments used Python 3.14; a clean installation on other versions has not been verified.
-- A recorded facial video file
+## The idea in one paragraph
 
-### Setup
+Each heartbeat pushes a little more blood into the skin, so the skin colour changes very slightly: **less than 0.5 % of the pixel value**, too small to see. A camera can still pick it up if we average thousands of skin pixels per frame. This is called *imaging photoplethysmography* (iPPG). The hard part is that light changes, head motion and camera noise are much bigger than the pulse itself.
+
+## How it works
+
+1. **Find the skin.** MediaPipe tracks 478 face landmarks. Three regions (forehead and both cheeks) are cut out, and a colour filter keeps only skin pixels (no hair, eyebrows or shadows).
+2. **Average colour.** Each frame becomes one R, G, B value.
+3. **POS** ([Wang et al., 2017](https://doi.org/10.1109/TBME.2016.2609282)). Mix the three colours so that changes in light and small motions cancel out and the pulse remains.
+4. **Band-pass filter** 0.6 to 3.0 Hz (36 to 180 BPM).
+5. **FFT with ×8 zero-padding.** The strongest frequency is the heart rate. Padding gives a finer reading than the raw 7.5 BPM steps of an 8-second window.
+6. **Show the number.** A new reading every second from the last 8 seconds, lightly smoothed (EMA 0.8). A quality light (signal-to-noise ratio) hides the number when the signal is poor.
+
+## The story: what I did and why
+
+Everything was measured on the [UBFC-rPPG](https://sites.google.com/view/ybenezeth/ubfcrppg) dataset against the **contact PPG waveform** recorded at the same time. For each change I **wrote the pass rules before running the test**, so I could not pick the result I liked afterwards.
+
+![Accuracy after each change](assets/accuracy_journey.png)
+
+| Step | Problem | What I tried | Result |
+|---|---|---|---|
+| 1. Skin selection | Forehead boxes often caught hair and shadows | Compared 4 ways to pick skin pixels (colour threshold, MediaPipe segmentation, two cheek-colour filters) | MediaPipe landmarks place the regions; a filter keeps pixels close to the cheek colour and drops dark or edge pixels (hair) |
+| 2. Finer FFT | An 8 s window only gives one FFT point every 7.5 BPM | Zero-padding ×8 before the FFT | **93.6 % → 97.4 %**, worst subject 79 % → 89 % |
+| 3. Window length | Longer windows are steadier but slower | 8 s vs 10 s | **8 s**: 97.4 % vs 96.6 %, first number 2 s sooner. Subject 14 drops to 78 % at 10 s because their heart rate swings with breathing |
+| 4. A calm, honest display | The number lagged behind, and wrong readings were shown | Display smoothing EMA 0.6 vs 0.8, and hiding readings when the quality light is red | **EMA 0.8 + hide poor: 100 %** of shown numbers within ±5 BPM; a number is on screen 82 % of the time |
+| 5. Move to the web | Needed something anyone can open | Rewrote the pipeline in JavaScript with MediaPipe for the web; tested every stage against Python with saved "golden" files | Same BPM as Python, SNR within 0.000001 dB |
+| 6. Stress test | Real webcams are worse than lab video | Simulated dropped frames, 15 FPS, darkness, low resolution, shaking and compression | Most cost 0 to 4 points. **Compression breaks it** (next section) |
+
+## Main finding: video compression is the real enemy
+
+![Accuracy vs H.264 compression](assets/compression.png)
+
+Compression throws away small colour differences that the eye cannot see, and that is exactly where the pulse lives. With H.264 at the encoder's default quality (CRF 23), accuracy falls from 97 % to 57 %. Using only the green channel survives compression better, but it is worse on normal video, so I did not switch methods. Instead, **the web app warns users that compressed .mp4 files are unreliable and asks them to use the live camera**, and the quality light hides most of the bad numbers.
+
+I also looked at **why some people break more easily**: the ones with the smallest pulse signal, the fewest skin pixels, or darker skin in dim light. The practical advice that follows is to sit closer to the camera and add light.
+
+## What I tried that did not work
+
+Every row failed the rules I wrote before the test, so it was not added.
+
+| Idea | Why it seemed promising | Result |
+|---|---|---|
+| Better FFT read-out (Hann window, harmonics, centroid) | Might fix Subject 14 | Helped one reading of S14, hurt others |
+| Weight the face regions by their quality | Bad regions should count less | Plain pixel-count average was best |
+| Change POS internal window or smoothing | Common tuning knobs | Worse on clean video (S14 89 → 82 %) |
+| Sub-band POS (Wang et al., 2017), also with pulse-colour weights | Designed for noisy video | Worse in every condition; best version 93.9 % on clean video vs 97.4 % for POS |
+| OMIT, another colour method (Face2PPG) | Reported to handle compressed video better | 93.4 % on clean video vs 97.4 % for POS, and no better on H.264 |
+| Peak tracker (follow the previous heart rate) | Should stop sudden jumps | Helped mild noise, not real degradation. Code kept, switched off |
+| Switch POS ↔ green per window on compressed video | Green survives compression | Even a perfect switch only reached 66 % on MPEG-4. Not worth the risk |
+| Smarter skin filter on 3 held-out people | +0.5 dB on development data | Only +0.15 to +0.37 dB, below the +1 dB rule (kept as default because it was never worse) |
+
+## Limitations and next steps
+
+- **Small dataset.** 11 development subjects from one lab dataset. A held-out set of 5 subjects is reserved and has **not** been used yet.
+- **No real webcam test yet.** Webcam problems were simulated on lab video.
+- **Breathing-linked heart-rate swings** (Subject 14) are still the weakest case.
+- Next: run the held-out set once, test real webcams and phone videos, and try time-frequency tracking for fast heart-rate changes.
+
+Full result tables: [RESULTS.md](RESULTS.md). All experiment scripts, plans and reports are kept on the [`archive` branch](https://github.com/tamingakaraponz/Camera-Based-Heart-Rate-Estimation/tree/archive).
+
+---
+
+## Run it yourself
+
+### Web app (no install)
 
 ```bash
-# Clone the repository
-git clone https://github.com/tamingakaraponz/Camera-Based-Heart-Rate-Estimation.git
-cd Camera-Based-Heart-Rate-Estimation
-
-# Create and activate a virtual environment
-python -m venv .venv
-
-# Windows
-.venv\Scripts\activate
-# macOS / Linux
-source .venv/bin/activate
-
-# Install dependencies
-pip install -r requirements-ippg.txt
-```
-
-### Face Landmark Model
-
-This project uses the [MediaPipe Face Landmarker](https://developers.google.com/mediapipe/solutions/vision/face_landmarker) model. Download the model file before running:
-
-1. Download `face_landmarker.task` from the [MediaPipe models page](https://developers.google.com/mediapipe/solutions/vision/face_landmarker#models)
-2. Place it in a `models/` directory at the project root:
-   ```
-   models/face_landmarker.task
-   ```
-
-## Usage
-
-```bash
-# Run iPPG processing on a video file
-python ippg/run_ippg.py "path/to/video.avi" --no-show
-```
-
-> **Note:** You will need to provide your own facial video and, optionally, a `ground_truth.txt` file with reference PPG data. See the script for configuration details.
-
-### Browser demo
-
-```powershell
-# From the project root
 python -m http.server 8765 --bind 127.0.0.1
 ```
 
-Then open <http://localhost:8765/web/>. The page uses the webcam or a video file (.mp4, .webm, uncompressed .avi); all processing stays in the browser. See [web/README.md](web/README.md).
+Open <http://localhost:8765/web/> and allow the camera, or load a video file. The browser only allows the camera on `localhost` or HTTPS. The `web/` folder deploys to Vercel as static files.
 
-## Evaluation
+### Python
 
-Experiments compare camera-derived and reference PPG signals using waveform correlation, frequency-domain comparisons, and heart-rate differences. Results are exploratory and should be interpreted alongside reference timing, signal quality, and available data.
-
-## Current Status
-
-- Local processing of recorded facial video is implemented.
-- Signal plots and measurements can be saved for later analysis.
-- Frame-by-frame replay has been used to explore short-window estimation.
-- **Browser demo** (`web/`): MediaPipe face landmarks, S3+F2 skin selection, POS, band-pass and FFT run on the user's device and update the heart rate about once per second over a 6, 8 or 10 s window (default 8 s). On two recorded subjects the web output matched the Python pipeline.
-- **Accuracy so far** (6 development subjects, 8 s window, compared with the contact PPG waveform): 93.7% of readings within ±5 BPM. An offline zero-padding refinement raised this to 96.5% and is not yet in the app.
-- The browser demo has been tested only with recorded lab video, not with a real webcam, and is not yet published online.
-
-## Limitations
-
-The current results come from a small development dataset. Reference timing and the processing behind device-provided heart-rate values have not been fully verified. **This research prototype is not a medical device and should not be used for diagnosis or treatment.**
-
-## Future Work
-
-- Compare short-window BPM estimators under the same evaluation protocol.
-- Improve signal-quality checks and handling of missing data.
-- Add the zero-padding peak refinement to the Python estimator and the browser demo.
-- Measure latency and evaluate live webcam performance.
-- Handle fast heart-rate changes (for example, breathing-related changes at rest) better.
-
-## Dependencies
-
-| Package | Version |
-|---|---|
-| mediapipe | 1.0.1 |
-| opencv-contrib-python | 5.0.0.93 |
-| matplotlib | 3.11.1 |
-| numpy | 2.5.2 |
-| PyWavelets | 1.9.0 |
-| scipy | 1.18.1 |
-| scikit-learn | 1.9.0 |
-
-## License
-
-This project is shared for educational and research purposes. Please check the licenses of individual dependencies before reuse.
-
-## System Overview
-
-The [iPPG component](ippg/README.md) owns recorded-video extraction, pulse analysis, reference comparison and local experiment runners. [Pipeline notes](ippg/PIPELINE.md) describe the processing stages. The main CLI is `ippg/run_ippg.py:main`; optional experiments have separate inputs and output policies.
-
-## Interface
-
-- [ippg/README.md](ippg/README.md) documents the component interface, invariants and side effects.
-- [requirements-ippg.txt](requirements-ippg.txt) specifies the pinned Python dependencies.
-- [ippg/assets/haarcascade_frontalface_default.xml](ippg/assets/haarcascade_frontalface_default.xml) supplies a bundled Haar face-detection asset.
-- `ippg/tests/` holds verification code. Data, generated results, model downloads, environments and third-party folders are excluded from this documentation bootstrap according to `.gitignore`.
-
-## Invariants
-
-- `ippg/run_ippg.py:main` selects POS, legacy ROI, no DWT and no background compensation. DWT, CHROM and template estimators remain available in separate experimental workflows.
-- `ippg/ippg_v2_refactored.py:resample_to_fps` requires strictly increasing finite timestamps, matching finite RGB arrays and positive FPS. RGB uses R/G/B channel order.
-- `ippg/replay_realtime.py:ReplayEngine.push` evaluates each update before accepting a later frame. Replay is unpaced and has not established live-camera throughput.
-- `ippg/analyze_ground_truth.py:analyze_file` interprets three rows as waveform, supplied BPM and time. It estimates BPM from waveform and time; waveform/clock validity remains important when interpreting comparisons.
-
-## Side Effects
-
-- `ippg/run_ippg.py:main` reads video/model files and saves successful results through `ippg/signal_recording.py:save_ippg_run` under `outputs/signal_runs` by default.
-- `ippg/run_ippg.py:PROJECT_PYTHON` and `ippg/replay_realtime.py:PROJECT_PYTHON` may relaunch with a Windows `.venv` in the checkout's parent directory when run as scripts. This existing local convention can override the active interpreter.
-- Experimental modules may write outputs during import. Consult the component README before using an experiment as a library.
-
-## Verification
-
-From the repository root, in a compatible environment:
-
-```powershell
-python -m unittest discover -s ippg/tests -p "test_*.py"
+```bash
+python -m venv .venv
+.venv\Scripts\activate            # Windows  (macOS/Linux: source .venv/bin/activate)
+pip install -r requirements-ippg.txt
 ```
 
-This command is documented from the existing project workflow. The documentation bootstrap does not constitute a new passing test run. Historical data-dependent experiments require their local input files.
+Download `face_landmarker.task` from the [MediaPipe models page](https://developers.google.com/mediapipe/solutions/vision/face_landmarker#models) into `models/`.
+
+```bash
+python ippg/live_monitor.py                    # live webcam, same steps as the web app
+python ippg/live_monitor.py --video clip.avi   # or a recorded video
+python ippg/run_ippg.py clip.avi --no-show     # full offline analysis with saved plots
+python ippg/accuracy_check.py --quick          # score against UBFC-rPPG (needs the dataset)
+```
+
+### Tests
+
+```bash
+python -m pytest ippg               # 85 Python tests
+node --test web/tests/*.test.js     # JavaScript tests (golden-file tests skip without local data)
+```
+
+## Project layout
+
+```
+ippg/
+  ippg_v2_refactored.py   core pipeline: face regions, skin filter, POS, filter, FFT
+  live_monitor.py         sliding-window estimator (8 s window, ×8 padding, EMA, hide poor)
+  web_reference.py        replays a video through the same steps as the web app
+  accuracy_check.py       scores the estimator against contact PPG on UBFC-rPPG
+  run_ippg.py             offline analysis of one video
+  replay_realtime.py, analyze_ground_truth.py, signal_recording.py, peak_tracker.py
+  skin_select/            contact-PPG reference helpers
+  tests/
+web/
+  index.html, js/         browser app (MediaPipe JS, skin filter, POS, FFT)
+  tests/                  checks against Python "golden" outputs
+assets/                   figures for this README
+```
+
+## Data and license
+
+Uses the UBFC-rPPG dataset (S. Bobbia et al., 2019). Videos are not included in this repository. Bundled MediaPipe files keep their Apache 2.0 license (`web/vendor/mediapipe/LICENSE`). Code is shared for educational and research use.
