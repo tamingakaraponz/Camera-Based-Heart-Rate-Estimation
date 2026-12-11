@@ -11,16 +11,21 @@ export const MAX_GAP_SECONDS = 0.5;
 export const ANALYSIS_FPS = 30;
 // Shown BPM = a * new + (1 - a) * previous (live_monitor.DISPLAY_EMA_ALPHA); 1 = no smoothing.
 export const DISPLAY_EMA_ALPHA = 0.6;
+// Hide the number while the quality light is "poor" (live_monitor.HIDE_POOR).  A hidden reading keeps
+// its bpm but has displayBpm null and does not feed the EMA; after a whole window with nothing shown
+// the EMA restarts from the next shown value.
+export const HIDE_POOR = true;
 
 export class LiveEstimator {
   constructor({ windowSeconds = WINDOW_SECONDS, updateSeconds = UPDATE_SECONDS, maxGapSeconds = MAX_GAP_SECONDS, fps = ANALYSIS_FPS,
-               padFactor = PAD_FACTOR, displayAlpha = DISPLAY_EMA_ALPHA } = {}) {
+               padFactor = PAD_FACTOR, displayAlpha = DISPLAY_EMA_ALPHA, hidePoor = HIDE_POOR } = {}) {
     this.windowSeconds = windowSeconds;
     this.updateSeconds = updateSeconds;
     this.maxGapSeconds = maxGapSeconds;
     this.fps = fps;
     this.padFactor = padFactor;
     this.displayAlpha = displayAlpha;
+    this.hidePoor = hidePoor;
     this.reset();
   }
 
@@ -31,6 +36,7 @@ export class LiveEstimator {
     this.nextUpdate = null;
     this.latest = null;
     this.displayBpm = null;
+    this.lastShownTime = null;
   }
 
   /** Add one frame (rgb null when unusable). Returns a new reading once per update interval, else null. */
@@ -46,11 +52,17 @@ export class LiveEstimator {
     this.nextUpdate = timeS + this.updateSeconds;
     const reading = this.evaluate(timeS);
     if (reading.status === "estimated") {
-      this.displayBpm = this.displayBpm === null ? reading.bpm
-        : this.displayAlpha * reading.bpm + (1 - this.displayAlpha) * this.displayBpm;
-      reading.displayBpm = this.displayBpm;
+      reading.hidden = this.hidePoor && reading.quality === "poor";
+      if (!reading.hidden) {
+        const stale = this.lastShownTime === null || timeS - this.lastShownTime > this.windowSeconds + 1e-9;
+        this.displayBpm = this.displayBpm === null || stale ? reading.bpm
+          : this.displayAlpha * reading.bpm + (1 - this.displayAlpha) * this.displayBpm;
+        this.lastShownTime = timeS;
+        reading.displayBpm = this.displayBpm;
+      }
     } else {
       this.displayBpm = null;
+      this.lastShownTime = null;
     }
     this.latest = reading;
     return this.latest;
@@ -58,7 +70,7 @@ export class LiveEstimator {
 
   evaluate(now) {
     const { fps, windowSeconds } = this;
-    const reading = { timeS: now, status: "collecting", reason: "insufficient_history", bpm: null, displayBpm: null, snrDb: null,
+    const reading = { timeS: now, status: "collecting", reason: "insufficient_history", bpm: null, displayBpm: null, hidden: false, snrDb: null,
                       quality: "unknown", fps, pulse: null, frequencies: null, power: null };
     const valid = this.items.filter((o) => o.rgb && now - windowSeconds < o.t && o.t <= now + 1e-9);
     if (this.firstValidTime !== null && now - this.firstValidTime >= windowSeconds - 1 / fps - 1e-8) {

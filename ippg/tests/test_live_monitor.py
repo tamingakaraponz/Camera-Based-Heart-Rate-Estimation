@@ -160,5 +160,52 @@ class ZeroPadTests(unittest.TestCase):
             self.assertAlmostEqual(reading.display_bpm, shown)
 
 
+class HidePoorTests(unittest.TestCase):
+    """A "poor" reading keeps its bpm (for scoring) but is not shown and does not feed the EMA."""
+
+    def run_noise(self, hide_poor):
+        config = core.IPPGConfig(show_preview=False, denoise="none")
+        estimator = live.LiveEstimator(config, window_s=8.0, fixed_fps=30.0, hide_poor=hide_poor)
+        times = np.arange(1, 30 * 14) / 30.0
+        rgb = synthetic_rgb(times, 75.0, noise=3.0)  # noise far above the pulse
+        readings = [r for t, v in zip(times, rgb) if (r := estimator.push(float(t), v)) is not None]
+        return [r for r in readings if r.status == "estimated"]
+
+    def test_poor_readings_are_hidden(self):
+        readings = self.run_noise(hide_poor=True)
+        poor = [r for r in readings if r.quality == "poor"]
+        self.assertTrue(poor)
+        for r in poor:
+            self.assertTrue(r.hidden)
+            self.assertIsNone(r.display_bpm)
+            self.assertIsNotNone(r.bpm)
+        for r in readings:
+            self.assertEqual(r.hidden, r.quality == "poor")
+
+    def test_hiding_can_be_turned_off(self):
+        readings = self.run_noise(hide_poor=False)
+        self.assertTrue(all(not r.hidden and r.display_bpm is not None for r in readings))
+
+    def test_ema_skips_hidden_and_restarts_when_stale(self):
+        config = core.IPPGConfig(show_preview=False, denoise="none")
+        est = live.LiveEstimator(config, window_s=8.0, fixed_fps=30.0, display_alpha=0.5)
+        est.display_bpm, est.last_shown_s = 60.0, 10.0
+        # Fake one estimated, good-quality update at t = 11 and one at t = 30 (stale).
+        good = dict(status="estimated", reason="", ippg_bpm=80.0)
+        stages = dict(frequencies_hz=np.linspace(0, 15, 151), power=np.zeros(151),
+                      time_seconds=np.arange(0, 8, 1 / 30), filtered=np.zeros(240))
+        stages["power"][12] = 1.0  # 1.2 Hz, clean spectrum -> "good"
+        original = live.evaluate
+        live.evaluate = lambda *a, **k: (dict(good), stages)
+        try:
+            est.pad_factor = 1
+            est.next_update = 11.0
+            self.assertAlmostEqual(est.push(11.0, np.ones(3)).display_bpm, 0.5 * 80 + 0.5 * 60)
+            est.next_update = 30.0
+            self.assertAlmostEqual(est.push(30.0, np.ones(3)).display_bpm, 80.0)
+        finally:
+            live.evaluate = original
+
+
 if __name__ == "__main__":
     unittest.main()

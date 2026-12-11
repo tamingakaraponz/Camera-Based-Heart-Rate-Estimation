@@ -40,6 +40,11 @@ PAD_FACTOR = 8
 # Display only: exponential smoothing of the shown BPM, shown = a*new + (1-a)*previous
 # (same convention as landmark_ema_alpha).  Scoring always uses the unsmoothed bpm.
 DISPLAY_EMA_ALPHA = 0.6
+# Hide the number while the quality light is "poor" (screen shows "--" and "measuring").
+# Dev 11, cached RGB: shown readings 100% within 5 BPM while 82% of readings stay shown; on degraded
+# copies of the videos (noise, JPEG, dark, ...) poor readings were only ~50% within 5 BPM.
+# docs/reports/webcam_sim_cheap_report.md, webcam_sim_full_report.md.  Scoring still uses every bpm.
+HIDE_POOR = True
 # Traffic-light cut-offs for the video's own SNR.  From the six development
 # clips (outputs/live_monitor_check): at <= -2 dB only 78% of readings were
 # within 5 BPM of the PPG; above that 98-100%.  Re-check with a real webcam.
@@ -159,7 +164,8 @@ class Reading:
     quality: str
     fps: float
     pulse: np.ndarray | None
-    display_bpm: float | None = None  # smoothed for the screen; None when not estimated
+    display_bpm: float | None = None  # smoothed for the screen; None when not estimated or hidden
+    hidden: bool = False  # estimated but not shown (quality "poor" with hide_poor on)
 
 
 class LiveEstimator:
@@ -169,15 +175,18 @@ class LiveEstimator:
                  update_s: float = UPDATE_SECONDS, max_gap_s: float = MAX_GAP_SECONDS,
                  fixed_fps: float | None = None, tracking: bool = False,
                  tracker_settings: dict | None = None, pad_factor: int = PAD_FACTOR,
-                 display_alpha: float = DISPLAY_EMA_ALPHA):
+                 display_alpha: float = DISPLAY_EMA_ALPHA, hide_poor: bool = HIDE_POOR):
         """``fixed_fps`` resamples every window to that rate instead of the measured one
         (the web version uses 30 so its filter coefficients never change).
-        ``pad_factor`` 1 turns B1 off; ``display_alpha`` 1 turns display smoothing off."""
+        ``pad_factor`` 1 turns B1 off; ``display_alpha`` 1 turns display smoothing off.
+        ``hide_poor`` keeps "poor" readings off the screen: they do not feed the display EMA, and
+        when nothing has been shown for a whole window the EMA restarts from the next shown value."""
 
         self.config, self.window_s, self.update_s, self.max_gap_s = config, window_s, update_s, max_gap_s
         self.fixed_fps = fixed_fps
         self.pad_factor = int(pad_factor)
         self.display_alpha = float(display_alpha)
+        self.hide_poor = bool(hide_poor)
         self.tracking = tracking
         self.tracker = PeakTracker(**(tracker_settings or {})) if tracking else None
         self.last_stages: dict = {}
@@ -189,6 +198,7 @@ class LiveEstimator:
         self.next_update: float | None = None
         self.latest: Reading | None = None
         self.display_bpm: float | None = None
+        self.last_shown_s: float | None = None
         if self.tracker is not None:
             self.tracker.reset()
         self.last_tracking = {}
@@ -210,6 +220,7 @@ class LiveEstimator:
         snr = None
         quality = "unknown"
         pulse = None
+        hidden = False
         bpm = row["ippg_bpm"]
         if row["status"] == "estimated":
             low, high = self.config.forehead_low_hz, self.config.forehead_high_hz
@@ -231,16 +242,22 @@ class LiveEstimator:
                                                  stages["frequencies_hz"], peak_hz, low, high, self.pad_factor)
             quality = quality_level(snr)
             pulse = stages["filtered"]
-            self.display_bpm = bpm if self.display_bpm is None else (
-                self.display_alpha * bpm + (1 - self.display_alpha) * self.display_bpm)
+            hidden = self.hide_poor and quality == "poor"
+            if not hidden:
+                stale = self.last_shown_s is None or time_s - self.last_shown_s > self.window_s + 1e-9
+                self.display_bpm = bpm if (self.display_bpm is None or stale) else (
+                    self.display_alpha * bpm + (1 - self.display_alpha) * self.display_bpm)
+                self.last_shown_s = time_s
         else:
             if self.tracker is not None:
                 self.tracker.reset()
             self.last_tracking = {}
             self.display_bpm = None
+            self.last_shown_s = None
         self.latest = Reading(time_s, row["status"], row["reason"], bpm, snr,
                               quality, fps, pulse,
-                              self.display_bpm if row["status"] == "estimated" else None)
+                              self.display_bpm if row["status"] == "estimated" and not hidden else None,
+                              hidden)
         return self.latest
 
 
@@ -252,7 +269,12 @@ def draw_overlay(frame: np.ndarray, reading: Reading | None, message: str) -> np
     put = lambda text, y, scale=0.6, colour=(230, 230, 230), thick=1, x=16: cv2.putText(  # noqa: E731
         panel, text, (x, y), cv2.FONT_HERSHEY_SIMPLEX, scale, colour, thick, cv2.LINE_AA)
     put("Heart rate", 36)
-    if reading is not None and reading.status == "estimated" and reading.bpm is not None:
+    if reading is not None and reading.hidden:
+        colour = QUALITY_COLOURS["poor"]
+        put("--", 110, 2.0, colour, 3)
+        cv2.circle(panel, (30, 180), 12, colour, -1)
+        put(f"weak signal, measuring  SNR {reading.snr_db:+.1f} dB", 186, 0.45, x=52)
+    elif reading is not None and reading.status == "estimated" and reading.bpm is not None:
         colour = QUALITY_COLOURS.get(reading.quality, QUALITY_COLOURS["unknown"])
         shown = reading.bpm if reading.display_bpm is None else reading.display_bpm
         put(f"{shown:5.1f}", 110, 2.0, colour, 3)
@@ -294,6 +316,7 @@ def main() -> None:
     parser.add_argument("--window", type=float, default=WINDOW_SECONDS, help="Seconds analysed per reading")
     parser.add_argument("--pad-factor", type=int, default=PAD_FACTOR, help="Zero-padding for the peak (1 = off)")
     parser.add_argument("--seconds", type=float, default=None, help="Stop after this many seconds")
+    parser.add_argument("--show-poor", action="store_true", help="Show the number even when quality is poor")
     parser.add_argument("--no-window", action="store_true", help="No display (for tests); prints readings")
     parser.add_argument("--log", type=Path, default=None, help="Write one CSV row per reading")
     parser.add_argument("--skin-method", choices=("adaptive", "chroma_hair"), default="chroma_hair")
@@ -327,7 +350,7 @@ def main() -> None:
             if reading is not None:
                 log_rows.append({"time_s": round(now, 2), "status": reading.status, "reason": reading.reason,
                                  "bpm": reading.bpm, "snr_db": reading.snr_db, "quality": reading.quality,
-                                 "fps": round(reading.fps, 2)})
+                                 "fps": round(reading.fps, 2), "hidden": reading.hidden})
                 if args.no_window:
                     bpm = "--" if reading.bpm is None else f"{reading.bpm:.1f}"
                     snr = "--" if reading.snr_db is None else f"{reading.snr_db:+.1f}"
