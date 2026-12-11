@@ -12,8 +12,8 @@ run again once `outputs/heldout_v2/RESULT.json` exists).
 - Readings scored exactly like `ippg/accuracy_check.py` on the dev set (raw, display, shown).
 
 ## Pass / fail (clean original videos)
-- **Primary — the method generalises to new people:** raw readings within ±5 BPM, pooled over the 5 subjects, **≥ 90%**
-  (dev: 97.4%; the margin allows for the usual drop on unseen people).
+- **Primary — the method generalises to new people:** raw readings within ±5 BPM, pooled over the 5 subjects, **≥ 95%**
+  (dev: 97.4%). Threshold raised from 90% to 95% by the user before the run (2026-12-11).
 - S1 — number on screen (EMA 0.8, hide poor): within ±5 **≥ 95%** with **≥ 70%** of readings shown (dev: 100% / 82%).
 - S2 — per subject raw within ±5: **at most 1 of 5** subjects below 85%.
 - S3 — raw MAE **≤ 3 BPM** (dev 1.59).

@@ -126,7 +126,7 @@ def score() -> None:
                   **{f"n_{q}": sum(r["quality"] == q for r in sel) for q in ("good", "fair", "poor")}}
     c = res["clean"]
     low = [n for n, v in c["per_subject"].items() if v < 85]
-    verdict = {"primary clean raw >= 90": c["raw_w5"] >= 90,
+    verdict = {"primary clean raw >= 95": c["raw_w5"] >= 95,
                "S1 display >= 95 and shown >= 70": c["display_w5"] >= 95 and c["shown_pct"] >= 70,
                "S2 at most 1 subject < 85": len(low) <= 1,
                "S3 MAE <= 3": c["mae"] <= 3}
