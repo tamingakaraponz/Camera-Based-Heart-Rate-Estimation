@@ -39,7 +39,9 @@ PEAK_HALF_WIDTH_HZ = 0.1
 PAD_FACTOR = 8
 # Display only: exponential smoothing of the shown BPM, shown = a*new + (1-a)*previous
 # (same convention as landmark_ema_alpha).  Scoring always uses the unsmoothed bpm.
-DISPLAY_EMA_ALPHA = 0.6
+# 0.8 chosen 2026-12-11 (docs/reports/ema_alpha_report.md): dev 11 displayed within 5 BPM
+# 95.7% -> 97.6% (all windows), S14 91.1 -> 92.9; 0.6 lagged behind fast HR changes.
+DISPLAY_EMA_ALPHA = 0.8
 # Hide the number while the quality light is "poor" (screen shows "--" and "measuring").
 # Dev 11, cached RGB: shown readings 100% within 5 BPM while 82% of readings stay shown; on degraded
 # copies of the videos (noise, JPEG, dark, ...) poor readings were only ~50% within 5 BPM.

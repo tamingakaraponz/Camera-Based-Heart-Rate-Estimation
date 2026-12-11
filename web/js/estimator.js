@@ -10,7 +10,8 @@ export const UPDATE_SECONDS = 1;
 export const MAX_GAP_SECONDS = 0.5;
 export const ANALYSIS_FPS = 30;
 // Shown BPM = a * new + (1 - a) * previous (live_monitor.DISPLAY_EMA_ALPHA); 1 = no smoothing.
-export const DISPLAY_EMA_ALPHA = 0.6;
+// 0.8 since 2026-12-11 (docs/reports/ema_alpha_report.md); was 0.6.
+export const DISPLAY_EMA_ALPHA = 0.8;
 // Hide the number while the quality light is "poor" (live_monitor.HIDE_POOR).  A hidden reading keeps
 // its bpm but has displayBpm null and does not feed the EMA; after a whole window with nothing shown
 // the EMA restarts from the next shown value.
