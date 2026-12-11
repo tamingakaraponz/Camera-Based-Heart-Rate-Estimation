@@ -29,7 +29,7 @@
     <div class="controls">
       <button id="start" type="button">เริ่มใช้กล้อง</button>
       <button id="stop" class="secondary" type="button">หยุด</button>
-      <label class="file">หรือเลือกไฟล์วิดีโอ (.mp4 .webm .avi แบบไม่บีบอัด) <input id="file" type="file" accept="video/*,.avi"></label>
+      <label class="file">หรือเลือกไฟล์วิดีโอ (แนะนำ .avi แบบไม่บีบอัด; .mp4 .webm อาจคลาดเคลื่อนมาก) <input id="file" type="file" accept="video/*,.avi"></label>
       <label class="file">ช่วงวัด
         <select id="window" title="สั้น = ได้ตัวเลขแรกเร็วขึ้น แต่แม่นน้อยลง">
           <option value="6">6 วินาที (เร็ว แม่นน้อยลง)</option>
@@ -39,6 +39,7 @@
       </label>
     </div>
     <p id="status" class="status" role="status"></p>
+    <p id="advice" class="advice" role="note" hidden></p>
 
     <section class="reading" aria-live="polite">
       <div id="light" class="light unknown" title="คุณภาพสัญญาณ"></div>
@@ -51,7 +52,8 @@
       <summary>ทำอย่างไรให้วัดได้ดี</summary>
       <ul>
         <li>นั่งนิ่งๆ หันหน้าตรงเข้ากล้อง ให้เห็นหน้าผากและแก้มทั้งสองข้าง</li>
-        <li>ใช้แสงสว่างสม่ำเสมอบนใบหน้า หลีกเลี่ยงแสงจากหน้าจอที่กะพริบหรือแสงที่เปลี่ยนตลอดเวลา</li>
+        <li>ใช้แสงสว่างสม่ำเสมอบนใบหน้า หลีกเลี่ยงแสงจากหน้าจอที่กะพริบหรือแสงที่เปลี่ยนตลอดเวลา <b>อย่าวัดในที่แสงน้อย</b> (หันหน้าเข้าหาหน้าต่างหรือโคมไฟ)</li>
+        <li><b>ใช้กล้องสดดีที่สุด</b> ไฟล์วิดีโอที่บีบอัด (.mp4 .webm จากมือถือ แชท หรือโซเชียล) ลบการเปลี่ยนสีเล็กๆ ของชีพจรทิ้ง ผลอาจคลาดเคลื่อนมาก</li>
         <li>ปัดผมออกจากหน้าผาก ไม่พูดและไม่ขยับศีรษะ</li>
         <li>รอราว 11 วินาที (3 วินาทีปรับสีผิว + 8 วินาทีเก็บข้อมูล ตามช่วงวัดที่เลือก) ตัวเลขแรกจึงจะขึ้น ช่วงสั้นกว่าได้เร็วกว่าแต่แม่นน้อยลง</li>
         <li>ดูไฟคุณภาพ: <b class="dot good">เขียว</b> เชื่อได้มากที่สุด <b class="dot fair">เหลือง</b> อาจคลาดเคลื่อน <b class="dot poor">แดง</b> สัญญาณไม่ดี ตัวเลขจะถูกซ่อนเป็น -- จนกว่าสัญญาณดีขึ้น</li>

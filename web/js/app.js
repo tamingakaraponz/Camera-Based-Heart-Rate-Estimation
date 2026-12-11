@@ -33,6 +33,10 @@ const qualityText = document.getElementById("quality");
 const lightDot = document.getElementById("light");
 const traceCanvas = document.getElementById("trace");
 const traceContext = traceCanvas.getContext("2d");
+const adviceText = document.getElementById("advice");
+const COMPRESSED_FILE_ADVICE = "ไฟล์นี้ถูกบีบอัด (.mp4/.webm) ซึ่งลบการเปลี่ยนสีเล็กๆ ของชีพจรทิ้ง ผลอาจคลาดเคลื่อนมาก แนะนำใช้กล้องสด หรือไฟล์ .avi ที่ไม่บีบอัด";
+const LOW_LIGHT_ADVICE = "แสงน้อยเกินไป เพิ่มแสงที่ใบหน้า เช่น หันหน้าเข้าหาหน้าต่างหรือโคมไฟ";
+let compressedSource = false;
 const QUALITY_TEXT = {
   good: "สัญญาณดี",
   fair: "สัญญาณพอใช้ ค่าอาจคลาดเคลื่อน",
@@ -160,12 +164,22 @@ function feedEstimator(timeSeconds, rgb) {
   return reading;
 }
 
+/** Advice under the buttons: compressed file (for the whole run) and/or too dark (per reading). */
+function showAdvice(lowLight = false) {
+  const lines = [];
+  if (compressedSource) lines.push(COMPRESSED_FILE_ADVICE);
+  if (lowLight) lines.push(LOW_LIGHT_ADVICE);
+  adviceText.textContent = lines.join(" · ");
+  adviceText.hidden = lines.length === 0;
+}
+
 function showReading(reading) {
   const estimated = reading.status === "estimated";
   bpmText.textContent = estimated && !reading.hidden ? String(Math.round(reading.displayBpm ?? reading.bpm)) : "--";
   lightDot.className = `light ${reading.quality}`;
+  showAdvice(estimated && reading.lowLight);
   qualityText.textContent = estimated && reading.hidden
-    ? `สัญญาณไม่ดี กำลังวัดใหม่ อยู่นิ่งๆ ในที่สว่าง (SNR ${reading.snrDb.toFixed(1)} dB)`
+    ? `สัญญาณไม่ดี${reading.lowLight ? "เพราะแสงน้อย" : ""} กำลังวัดใหม่ อยู่นิ่งๆ ในที่สว่าง (SNR ${reading.snrDb.toFixed(1)} dB)`
     : estimated
     ? `${QUALITY_TEXT[reading.quality]} (SNR ${reading.snrDb.toFixed(1)} dB)`
     : reading.status === "collecting" ? `กำลังเก็บข้อมูล ${estimator.windowSeconds} วินาทีแรก` : (UNAVAILABLE_TEXT[reading.reason] ?? "ยังวัดไม่ได้");
@@ -249,6 +263,7 @@ function resetTracking() {
   lightDot.className = "light unknown";
   qualityText.textContent = waitText();
   drawTrace(null);
+  showAdvice(false);
   lastTimestampMs = -1;
   cameraLockDone = false;
 }
@@ -327,7 +342,10 @@ async function playUrl(url) {
   return null;
 }
 
-startButton.addEventListener("click", () => run(async () => (await startCamera(video)).stream));
+startButton.addEventListener("click", () => {
+  compressedSource = false;
+  run(async () => (await startCamera(video)).stream);
+});
 stopButton.addEventListener("click", () => {
   running = false;
   generation += 1;
@@ -340,8 +358,13 @@ stopButton.addEventListener("click", () => {
 fileInput.addEventListener("change", () => {
   const file = fileInput.files?.[0];
   if (!file) return;
-  if (/\.avi$/i.test(file.name)) runAvi(file);
-  else run(() => playUrl(URL.createObjectURL(file)));
+  if (/\.avi$/i.test(file.name)) {
+    compressedSource = false;
+    runAvi(file);
+  } else {
+    compressedSource = true;
+    run(() => playUrl(URL.createObjectURL(file)));
+  }
 });
 // Changing the window while something runs would mix two window lengths: start again instead.
 windowSelect?.addEventListener("change", () => {

@@ -117,3 +117,16 @@ test("poor readings are hidden: bpm kept, displayBpm null, EMA not fed", () => {
 test("clean signal is never hidden", () => {
   assert.ok(estimatedReadings({}).every((r) => !r.hidden && r.displayBpm !== null));
 });
+
+test("skin brightness and the low-light hint", async () => {
+  const { skinLuma, LOW_LIGHT_LUMA } = await import("../js/estimator.js");
+  assert.ok(Math.abs(skinLuma([[100, 100, 100], [200, 200, 200]]) - 150) < 1e-9);
+  assert.ok(Number.isNaN(skinLuma([])));
+  const bright = estimatedReadings({}).at(-1); // base colour 180/120/100 -> luma about 136
+  assert.ok(Math.abs(bright.skinLuma - (0.299 * 180 + 0.587 * 120 + 0.114 * 100)) < 0.5);
+  assert.equal(bright.lowLight, false);
+  const estimator = new LiveEstimator({ windowSeconds: 10 });
+  const dark = synthetic(75, 13, 30, 0.02).map(([t, rgb]) => estimator.push(t, rgb.map((v) => v * 0.3)))
+    .filter((r) => r && r.status === "estimated");
+  assert.ok(dark.length > 0 && dark.every((r) => r.lowLight && r.skinLuma < LOW_LIGHT_LUMA));
+});
