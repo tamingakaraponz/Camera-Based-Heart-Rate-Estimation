@@ -50,6 +50,18 @@ HIDE_POOR = True
 # Traffic-light cut-offs for the video's own SNR.  From the six development
 # clips (outputs/live_monitor_check): at <= -2 dB only 78% of readings were
 # within 5 BPM of the PPG; above that 98-100%.  Re-check with a real webcam.
+# Movement (same rule as web/js/estimator.js): a frame is "moving" when any colour channel changes by more
+# than MOTION_RGB_STEP of its value, or the skin-pixel count by more than MOTION_COUNT_STEP, from the
+# previous usable frame.  A window with movement is analysed only on the frames after the last moving
+# frame + MOTION_MARGIN_SECONDS, once MOTION_MIN_STILL_SECONDS of them exist (else reason "motion"), and the
+# number stays hidden for MOTION_HOLD_SECONDS after a moving frame.  motion_report.md (2026-12-11): dev 11
+# clean 97.4 -> 97.4 %, synthetic movements: number back after 5.1 s instead of 8.1 s.
+MOTION = True
+MOTION_RGB_STEP = 0.015
+MOTION_COUNT_STEP = 0.08
+MOTION_MARGIN_SECONDS = 0.5
+MOTION_MIN_STILL_SECONDS = 4.0
+MOTION_HOLD_SECONDS = 1.0
 GOOD_SNR_DB = 0.0
 FAIR_SNR_DB = -2.0
 QUALITY_COLOURS = {  # BGR
@@ -127,8 +139,11 @@ def measure_fps(times: np.ndarray, fallback: float = 30.0) -> float:
     return float(np.clip(1.0 / step, 5.0, 60.0))
 
 
-def combined_rgb(regions: core.FaceRegions, detector, config: core.IPPGConfig) -> np.ndarray:
-    """Pixel-count weighted mean RGB of forehead and both cheeks (raises ValueError)."""
+def combined_rgb(regions: core.FaceRegions, detector, config: core.IPPGConfig,
+                 with_count: bool = False):
+    """Pixel-count weighted mean RGB of forehead and both cheeks (raises ValueError).
+
+    ``with_count`` also returns the total skin-pixel count (used to notice movement)."""
 
     values = []
     for region, geometry, label in (
@@ -138,22 +153,24 @@ def combined_rgb(regions: core.FaceRegions, detector, config: core.IPPGConfig) -
     ):
         value, _, count = core.mean_skin_rgb(region, geometry, label, detector, config)
         values.append((value, count))
-    return core._weighted_rgb(values)
+    rgb = core._weighted_rgb(values)
+    return (rgb, int(sum(c for _, c in values))) if with_count else rgb
 
 
 def measure_frame(frame: np.ndarray, now: float, stamp_ms: int, tracker, detector, config: core.IPPGConfig):
-    """One video frame -> (regions, mean skin RGB or None, status, message for the screen)."""
+    """One video frame -> (regions, mean skin RGB or None, status, message, skin-pixel count or None)."""
 
     regions = tracker.detect(frame, stamp_ms)
     if regions is None:
-        return None, None, "face_missing", "No face: look at the camera"
+        return None, None, "face_missing", "No face: look at the camera", None
     detector.calibrate(regions, now)
     if not detector.ready:
-        return regions, None, "calibrating", "Calibrating skin colour, keep still"
+        return regions, None, "calibrating", "Calibrating skin colour, keep still", None
     try:
-        return regions, combined_rgb(regions, detector, config), "valid", "Measuring, keep still"
+        rgb, count = combined_rgb(regions, detector, config, with_count=True)
+        return regions, rgb, "valid", "Measuring, keep still", count
     except ValueError as error:
-        return regions, None, "invalid_skin", str(error)
+        return regions, None, "invalid_skin", str(error), None
 
 
 @dataclass
@@ -167,7 +184,9 @@ class Reading:
     fps: float
     pulse: np.ndarray | None
     display_bpm: float | None = None  # smoothed for the screen; None when not estimated or hidden
-    hidden: bool = False  # estimated but not shown (quality "poor" with hide_poor on)
+    hidden: bool = False  # estimated but not shown (quality "poor" with hide_poor on, or moving)
+    moving: bool = False  # a moving frame within the last MOTION_HOLD_SECONDS
+    motion_cut: bool = False  # window shortened to the still frames after a movement
 
 
 class LiveEstimator:
@@ -177,7 +196,8 @@ class LiveEstimator:
                  update_s: float = UPDATE_SECONDS, max_gap_s: float = MAX_GAP_SECONDS,
                  fixed_fps: float | None = None, tracking: bool = False,
                  tracker_settings: dict | None = None, pad_factor: int = PAD_FACTOR,
-                 display_alpha: float = DISPLAY_EMA_ALPHA, hide_poor: bool = HIDE_POOR):
+                 display_alpha: float = DISPLAY_EMA_ALPHA, hide_poor: bool = HIDE_POOR,
+                 motion: bool = MOTION):
         """``fixed_fps`` resamples every window to that rate instead of the measured one
         (the web version uses 30 so its filter coefficients never change).
         ``pad_factor`` 1 turns B1 off; ``display_alpha`` 1 turns display smoothing off.
@@ -189,6 +209,7 @@ class LiveEstimator:
         self.pad_factor = int(pad_factor)
         self.display_alpha = float(display_alpha)
         self.hide_poor = bool(hide_poor)
+        self.motion = bool(motion)
         self.tracking = tracking
         self.tracker = PeakTracker(**(tracker_settings or {})) if tracking else None
         self.last_stages: dict = {}
@@ -201,13 +222,47 @@ class LiveEstimator:
         self.latest: Reading | None = None
         self.display_bpm: float | None = None
         self.last_shown_s: float | None = None
+        self.previous_valid: tuple[np.ndarray, int | None] | None = None
+        self.last_motion_s = -np.inf
+        self.motion_times: list[float] = []
         if self.tracker is not None:
             self.tracker.reset()
         self.last_tracking = {}
 
-    def push(self, time_s: float, rgb: np.ndarray | None, status: str = "valid") -> Reading | None:
-        """Add one frame; return a new Reading when an update is due, else None."""
+    def is_moving(self, rgb: np.ndarray | None, count: int | None) -> bool:
+        """True when this frame changed too much from the previous usable one (movement)."""
+        if rgb is None or self.previous_valid is None:
+            return False
+        prev_rgb, prev_count = self.previous_valid
+        if np.any(np.abs(np.asarray(rgb, float) - prev_rgb) > MOTION_RGB_STEP * prev_rgb):
+            return True
+        return bool(count and prev_count and abs(count - prev_count) > MOTION_COUNT_STEP * prev_count)
 
+    def _evaluate_after_motion(self, time_s: float, fps: float):
+        """evaluate() on the still frames after the last movement in the window, or a "motion" row."""
+        last = max(m for m in self.motion_times if time_s - self.window_s < m <= time_s + 1e-9)
+        cut = last + MOTION_MARGIN_SECONDS
+        kept = [o for o in self.buffer.items if o.rgb is not None and cut < o.time_s <= time_s + 1e-9]
+        if not kept or kept[-1].time_s - kept[0].time_s < MOTION_MIN_STILL_SECONDS - 1e-9:
+            return dict(status="unavailable", reason="motion", ippg_bpm=None), {}
+        seconds = time_s - kept[0].time_s + 1e-6
+        short = TimeBuffer(self.window_s)
+        for o in kept:
+            short.append(o)
+        return evaluate(short, time_s, seconds, fps, self.config, reference=None, max_gap=self.max_gap_s)
+
+    def push(self, time_s: float, rgb: np.ndarray | None, status: str = "valid",
+             count: int | None = None) -> Reading | None:
+        """Add one frame (``count`` = skin pixels, optional, helps to see movement);
+        return a new Reading when an update is due, else None."""
+
+        moving = self.motion and self.is_moving(rgb, count)
+        if rgb is not None:
+            self.previous_valid = (np.asarray(rgb, float), count)
+        if moving:
+            self.last_motion_s = time_s
+            self.motion_times.append(time_s)
+        self.motion_times = [m for m in self.motion_times if m > time_s - self.window_s - 2]
         self.buffer.append(Observation(time_s, rgb, status))
         if self.next_update is None:
             self.next_update = time_s + self.update_s
@@ -216,8 +271,13 @@ class LiveEstimator:
         self.next_update = time_s + self.update_s
         valid = np.array([o.time_s for o in self.buffer.items if o.rgb is not None])
         fps = self.fixed_fps or measure_fps(valid)
-        row, stages = evaluate(self.buffer, time_s, self.window_s, fps, self.config,
-                               reference=None, max_gap=self.max_gap_s)
+        motion_cut = any(time_s - self.window_s < m <= time_s + 1e-9 for m in self.motion_times)
+        if motion_cut:
+            row, stages = self._evaluate_after_motion(time_s, fps)
+        else:
+            row, stages = evaluate(self.buffer, time_s, self.window_s, fps, self.config,
+                                   reference=None, max_gap=self.max_gap_s)
+        moving_now = self.motion and time_s - self.last_motion_s <= MOTION_HOLD_SECONDS + 1e-9
         self.last_stages = stages
         snr = None
         quality = "unknown"
@@ -244,7 +304,7 @@ class LiveEstimator:
                                                  stages["frequencies_hz"], peak_hz, low, high, self.pad_factor)
             quality = quality_level(snr)
             pulse = stages["filtered"]
-            hidden = self.hide_poor and quality == "poor"
+            hidden = (self.hide_poor and quality == "poor") or moving_now
             if not hidden:
                 stale = self.last_shown_s is None or time_s - self.last_shown_s > self.window_s + 1e-9
                 self.display_bpm = bpm if (self.display_bpm is None or stale) else (
@@ -259,7 +319,7 @@ class LiveEstimator:
         self.latest = Reading(time_s, row["status"], row["reason"], bpm, snr,
                               quality, fps, pulse,
                               self.display_bpm if row["status"] == "estimated" and not hidden else None,
-                              hidden)
+                              hidden, moving_now, motion_cut)
         return self.latest
 
 
@@ -347,8 +407,10 @@ def main() -> None:
                 break
             stamp_ms = max(last_ms + 1, int(round(now * 1000)))
             last_ms = stamp_ms
-            regions, rgb, status, message = measure_frame(frame, now, stamp_ms, tracker, detector, config)
-            reading = estimator.push(now, rgb, status)
+            regions, rgb, status, message, count = measure_frame(frame, now, stamp_ms, tracker, detector, config)
+            reading = estimator.push(now, rgb, status, count)
+            if reading is not None and reading.moving:
+                message = "Moving: keep still for a moment"
             if reading is not None:
                 log_rows.append({"time_s": round(now, 2), "status": reading.status, "reason": reading.reason,
                                  "bpm": reading.bpm, "snr_db": reading.snr_db, "quality": reading.quality,
