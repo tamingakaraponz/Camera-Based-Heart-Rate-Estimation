@@ -162,9 +162,11 @@ function feedEstimator(timeSeconds, rgb) {
 
 function showReading(reading) {
   const estimated = reading.status === "estimated";
-  bpmText.textContent = estimated ? String(Math.round(reading.displayBpm ?? reading.bpm)) : "--";
+  bpmText.textContent = estimated && !reading.hidden ? String(Math.round(reading.displayBpm ?? reading.bpm)) : "--";
   lightDot.className = `light ${reading.quality}`;
-  qualityText.textContent = estimated
+  qualityText.textContent = estimated && reading.hidden
+    ? `สัญญาณไม่ดี กำลังวัดใหม่ อยู่นิ่งๆ ในที่สว่าง (SNR ${reading.snrDb.toFixed(1)} dB)`
+    : estimated
     ? `${QUALITY_TEXT[reading.quality]} (SNR ${reading.snrDb.toFixed(1)} dB)`
     : reading.status === "collecting" ? `กำลังเก็บข้อมูล ${estimator.windowSeconds} วินาทีแรก` : (UNAVAILABLE_TEXT[reading.reason] ?? "ยังวัดไม่ได้");
   drawTrace(estimated ? reading.pulse : null);

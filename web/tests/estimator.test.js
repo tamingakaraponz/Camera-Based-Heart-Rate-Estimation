@@ -97,3 +97,23 @@ test("displayed BPM is an EMA (0.6 new + 0.4 previous) and resets when estimates
     assert.ok(Math.abs(r.displayBpm - shown) < 1e-12);
   }
 });
+
+test("poor readings are hidden: bpm kept, displayBpm null, EMA not fed", () => {
+  const noisy = (hidePoor) => {
+    const estimator = new LiveEstimator({ windowSeconds: 8, hidePoor });
+    return synthetic(75, 14, 30, 3).map(([t, rgb]) => estimator.push(t, rgb)).filter((r) => r && r.status === "estimated");
+  };
+  const hidden = noisy(true);
+  const poor = hidden.filter((r) => r.quality === "poor");
+  assert.ok(poor.length > 0);
+  for (const r of hidden) assert.equal(r.hidden, r.quality === "poor");
+  for (const r of poor) {
+    assert.equal(r.displayBpm, null);
+    assert.ok(Number.isFinite(r.bpm));
+  }
+  assert.ok(noisy(false).every((r) => !r.hidden && Number.isFinite(r.displayBpm)));
+});
+
+test("clean signal is never hidden", () => {
+  assert.ok(estimatedReadings({}).every((r) => !r.hidden && r.displayBpm !== null));
+});
