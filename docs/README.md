@@ -27,12 +27,15 @@ Most documents are in Thai. Links to `outputs/` point to generated results that 
 | [B2_TRACKING_PLAN.md](plans/B2_TRACKING_PLAN.md) | Peak tracking plan |
 | [B2_QUICK_IMPLEMENT.md](plans/B2_QUICK_IMPLEMENT.md) | Peak tracking quick-check guide |
 | [KNOWN_PROBLEMS.md](plans/KNOWN_PROBLEMS.md) | **Start here:** known problems (compression, low light, S14, EMA lag ...) with evidence and next ideas |
+| [POS_ALPHA_BAND_PLAN.md](plans/POS_ALPHA_BAND_PLAN.md) | Plan: choose POS alpha from the pulse band (idea A), pass rules written before running |
 | [PIPELINE_TODO.md](plans/PIPELINE_TODO.md) | Dec 2026 to-do and results |
 
 ## research/ — literature and ideas
 
 | File | What it covers |
 |---|---|
+| [POS_EXPLAINED_TH.md](research/POS_EXPLAINED_TH.md) | **POS explained simply (Thai):** 5 steps, why S1/S2 look like that, how alpha cancels noise, weak points |
+| [POS_DEEP_DIVE.md](research/POS_DEEP_DIVE.md) | POS technical deep dive: weak points W1–W5, ideas A–D |
 | [FACIAL_SKIN_ROI_RESEARCH.md](research/FACIAL_SKIN_ROI_RESEARCH.md) | Literature on facial skin and ROI choice for iPPG |
 | [FFT_COMPARISON_BRAINSTORM.md](research/FFT_COMPARISON_BRAINSTORM.md) | FFT vs sine-template ideas |
 | [PIPELINE_TIMING_BRAINSTORM.md](research/PIPELINE_TIMING_BRAINSTORM.md) | Timing each pipeline stage |

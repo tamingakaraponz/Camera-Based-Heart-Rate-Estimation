@@ -58,6 +58,7 @@ DEVELOPMENT_STATUS.md
 TEMPLATE_MATCHING_BRIEF.md
 TSCAN_EXPERIMENT_PLAN.md
 DATA_PROVENANCE.md
+PROJECT_CONTEXT.md
 
 # ===== Legacy test with hardcoded paths =====
 ippg/tests/Cppg_measure
