@@ -37,6 +37,18 @@ readings are hidden.
 
 With hiding on, a number is on screen about 82 % of the time on clean video.
 
+**Movement (added 2026-12-11).** A frame whose skin colour jumps > 1.5 % or skin-pixel count > 8 % from the
+previous frame counts as movement. The window is then cut to the still frames after it (at least 4 s), and the
+screen says "moving, keep still" in the meantime. Web pipeline, dev 11:
+
+| | Clean video, within ±5 | With synthetic movements: within ±5 | Back on screen after a movement (median) |
+|---|---|---|---|
+| Before | 97.4 % | 53.4 % | 8.1 s |
+| **Movement cut (used)** | **97.4 %** (no subject changes) | **95.2 %** | **5.1 s** |
+
+On one real iPhone recording the wrong values shown during movement (42-43 BPM) disappeared, but the number
+was on screen slightly less (49 % vs 53 % of the time), because that person moved almost continuously for 35 s.
+
 ## 3. Simulated webcam problems (8 s, ×8 padding)
 
 | Condition | Effect on within ±5 |

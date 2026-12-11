@@ -76,7 +76,7 @@ def extract_frames(subject: int, config: core.IPPGConfig) -> dict:
             now = index / fps
             stamp_ms = max(last_ms + 1, int(round(now * 1000)))
             last_ms = stamp_ms
-            _, rgb, status, _ = live.measure_frame(frame, now, stamp_ms, tracker, detector, config)
+            _, rgb, status, _, _ = live.measure_frame(frame, now, stamp_ms, tracker, detector, config)
             times.append(now)
             statuses.append(status)
             rgbs.append(np.full(3, np.nan) if rgb is None else np.asarray(rgb, dtype=float))
