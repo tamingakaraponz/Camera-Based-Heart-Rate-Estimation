@@ -20,6 +20,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ippg_v2_refactored as core  # noqa: E402
 import web_reference as web  # noqa: E402
+from h264_encode import H264_CONDITIONS, h264_copy  # noqa: E402
 
 SUBJECTS = (1, 5, 8, 12, 13, 14, 15, 16, 18, 22, 24)
 FORBIDDEN = {3, 9, 10, 11, 4, 17, 20, 23, 25}
@@ -53,7 +54,7 @@ class Degrader:
 
     def __call__(self, frame):
         c = self.condition
-        if c in ("clean", "mp4v"):
+        if c in ("clean", "mp4v") or c.startswith("h264_"):
             return frame
         if c.startswith("jpeg"):
             return self.jpeg(frame, int(c[4:]))
@@ -94,6 +95,9 @@ def extract(subject: int, condition: str, config: core.IPPGConfig) -> Path:
     tmp = None
     if condition == "mp4v":
         tmp = mp4v_copy(src, OUT / "tmp" / f"s{subject}.mp4")
+        src = tmp
+    elif condition in H264_CONDITIONS:
+        tmp = h264_copy(src, OUT / "tmp" / f"s{subject}_{condition}.mp4", condition)
         src = tmp
     capture = cv2.VideoCapture(str(src))
     fps = float(cv2.VideoCapture(str(web.subject_folder(subject) / "vid.avi")).get(cv2.CAP_PROP_FPS))
