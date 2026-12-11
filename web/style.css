@@ -168,3 +168,9 @@ body.live #stop { display: inline-block; }
 @media (max-width: 520px) {
   .reading .value { font-size: 2.1rem; }
 }
+
+.clock {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+  color: #666;
+}
