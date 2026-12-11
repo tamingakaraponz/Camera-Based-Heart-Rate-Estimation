@@ -97,7 +97,7 @@ function startClip() {
   }
   clipChunks = [];
   clipBlob = null;
-  const rec = new MediaRecorder(canvas.captureStream(30), { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 4_000_000 });
+  const rec = new MediaRecorder(canvas.captureStream(30), { ...(type ? { mimeType: type } : {}), videoBitsPerSecond: 1_000_000 });
   rec.ondataavailable = (event) => { if (event.data?.size && rec === recorder) clipChunks.push(event.data); };
   rec.onstop = () => {
     if (rec !== recorder) return;
