@@ -38,3 +38,18 @@ Time per reading (parallel run, compare within the row): POS 12.0 ms · SB8 0.9 
 Cause 1 suggests weighting by **closeness to the pulse colour direction (Pbv)** instead of by low brightness is the
 right direction in principle. But it would have to beat SB8 (clean 93.9, bad 51.8) by a lot just to reach POS;
 cause 2 limits any SB variant. Worth at most one cheap check, with POS as the bar.
+
+## Follow-up (after the first run, diagnostic only — not a pre-registered arm)
+The research thread pointed out that |R+G+B| (a complex sum) can come close to 0 when the channel phases cancel,
+which blows up noise bins. Re-run with the denominator replaced by total colour energy
+sqrt(|R|² + |G|² + |B|²) + eps ("SB8wN"):
+
+| arm | clean | bad | H.264 | quality good / poor ±5 |
+|---|---|---|---|---|
+| POS | 97.4 | 59.7 | 45.5 | 90.6 / 40.9 |
+| SB8 (no w) | 93.9 | 51.8 | 28.1 | 81.2 / 31.2 |
+| SB8w (paper w) | 65.0 | 20.9 | 8.2 | 33.4 / 13.5 |
+| SB8wN (fixed denominator) | 78.0 | 31.0 | 11.1 | 46.8 / 16.0 |
+
+The near-zero denominator explains part of the damage (65.0 → 78.0 on clean), but any |Z|-based weight is still
+much worse than no weight (93.9), and no SB arm reaches POS. Conclusion unchanged: keep POS.

@@ -32,7 +32,8 @@ FPS = web.WEB_FPS
 EPS = 1e-12
 # name -> (sub-window seconds or None = whole 8 s window once, weight w, Hann before FFT). Main arm: SB8w.
 ARMS = {"POS": None, "SB8w": (None, True, False), "SB8": (None, False, False),
-        "SB4w": (4.0, True, False), "SB8wH": (None, True, True)}
+        "SB4w": (4.0, True, False), "SB8wH": (None, True, True),
+        "SB8wN": (None, "norm", False)}  # added after the first run (diagnostic, not a pre-registered arm)
 MAIN_ARM = "SB8w"
 BAD = ("jpeg50", "jpeg20", "mp4v", "dark", "combo")
 ALL_CONDITIONS = CONDITIONS + tuple(H264_CONDITIONS)
@@ -53,7 +54,9 @@ def sb_window(rgb, fps, low, high, weight=True, hann=False):
     s1 = g - b
     s2 = g + b - 2 * r
     z = s1 + np.abs(s1) / (np.abs(s2) + EPS) * s2            # one alpha per bin
-    if weight:
+    if weight == "norm":                                    # |Z| over total colour energy (cannot approach 0)
+        z = z * np.abs(z) / (np.sqrt(np.abs(r) ** 2 + np.abs(g) ** 2 + np.abs(b) ** 2) + EPS)
+    elif weight:
         z = z * np.abs(z) / (np.abs(r + g + b) + EPS)        # damp bins where total brightness moves
     full = np.zeros(n, dtype=complex)
     full[band] = z
