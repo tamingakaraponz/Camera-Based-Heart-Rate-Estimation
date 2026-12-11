@@ -9,8 +9,11 @@
 | | |
 |---|---|
 | **97.4 %** | of readings within ±5 BPM of a contact pulse sensor (11 subjects, 8-second window) |
+| **93.1 %** | on 5 new people never used during development (held-out test, run once after freezing the method) |
 | **100 %** | of the numbers actually shown on screen, after hiding readings with poor signal quality |
 | **Same result in Python and JavaScript** | the browser version gives the same BPM as the Python version on every reading tested |
+
+**Full project report:** [REPORT.md](REPORT.md) (method, held-out test, and why video compression breaks it).
 
 > Research prototype built during my SCiUS project. Not a medical device.
 
@@ -50,6 +53,8 @@ Everything was measured on the [UBFC-rPPG](https://sites.google.com/view/ybeneze
 
 Compression throws away small colour differences that the eye cannot see, and that is exactly where the pulse lives. With H.264 at the encoder's default quality (CRF 23), accuracy falls from 97 % to 57 %. Using only the green channel survives compression better, but it is worse on normal video, so I did not switch methods. Instead, **the web app warns users that compressed .mp4 files are unreliable and asks them to use the live camera**, and the quality light hides most of the bad numbers.
 
+A closer look shows that compression **erases part of the pulse itself** (the change it makes runs opposite to the real pulse, correlation −0.4 to −0.5) and fills the gap with noise in the same frequency band, so no filter can undo it. The smooth cheeks lose the pulse first (15–20 % at CRF 18), while the forehead keeps it best (65 %). Details in [REPORT.md](REPORT.md#limitation-video-compression).
+
 I also looked at **why some people break more easily**: the ones with the smallest pulse signal, the fewest skin pixels, or darker skin in dim light. The practical advice that follows is to sit closer to the camera and add light.
 
 ## What I tried that did not work
@@ -69,12 +74,12 @@ Every row failed the rules I wrote before the test, so it was not added.
 
 ## Limitations and next steps
 
-- **Small dataset.** 11 development subjects from one lab dataset. A held-out set of 5 subjects is reserved and has **not** been used yet.
+- **Small dataset.** 11 development subjects from one lab dataset. On 5 held-out subjects, scored once after freezing the method, raw accuracy was **93.1 %** (my pre-set target was 95 %, so this missed it), while the numbers shown on screen stayed 97.0 % correct. Expect about 4 points less than the development figure on new people.
 - **No real webcam test yet.** Webcam problems were simulated on lab video.
 - **Breathing-linked heart-rate swings** (Subject 14) are still the weakest case.
-- Next: run the held-out set once, test real webcams and phone videos, and try time-frequency tracking for fast heart-rate changes.
+- Next: test real webcams and phone videos, rely more on the forehead for compressed files, and try time-frequency tracking for fast heart-rate changes.
 
-Full result tables: [RESULTS.md](RESULTS.md). All experiment scripts, plans and reports are kept on the [`archive` branch](https://github.com/tamingakaraponz/Camera-Based-Heart-Rate-Estimation/tree/archive).
+Full report: [REPORT.md](REPORT.md). Full result tables: [RESULTS.md](RESULTS.md). All experiment scripts, plans and reports are kept on the [`archive` branch](https://github.com/tamingakaraponz/Camera-Based-Heart-Rate-Estimation/tree/archive).
 
 ---
 

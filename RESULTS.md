@@ -2,8 +2,8 @@
 
 All numbers: UBFC-rPPG, 11 development subjects (1, 5, 8, 12, 13, 14, 15, 16, 18, 22, 24), reference = the contact
 PPG waveform recorded with the video (its dominant frequency in the same window). A reading counts as correct when it is
-within ±5 BPM. Pass rules for every test were written before the run. A held-out set (subjects 4, 17, 20, 23, 25) has
-not been used.
+within ±5 BPM. Pass rules for every test were written before the run. A held-out set (subjects 4, 17, 20, 23, 25) was scored once
+after the method was frozen (section 8).
 
 Scripts, pass rules and full reports for each test are on the
 [`archive` branch](https://github.com/tamingakaraponz/Camera-Based-Heart-Rate-Estimation/tree/archive)
@@ -92,3 +92,23 @@ these are leads, not proof).
 On Subject 5's full clip, the JavaScript pipeline (POS → band-pass → FFT → BPM/SNR at 30 FPS) gives the same BPM as
 Python on every reading, with SNR differing by less than 1e-6 dB. Image resizing, skin selection and AVI decoding are
 also checked against Python-generated golden files in `web/tests/`.
+
+## 8. Held-out test (subjects 4, 17, 20, 23, 25), run once
+
+The method was frozen and the pass rules were committed before these five videos were scored. The scoring script
+locks itself after one run.
+
+| Video | Readings | Within ±5 | Development | MAE | Within ±5 of shown numbers | Time with a number shown |
+|---|---|---|---|---|---|---|
+| Original | 245 | **93.1 %** | 97.4 % | 2.52 | 97.0 % | 82 % |
+| H.264 CRF 18 | 245 | 68.6 % | 69.7 % | 14.28 | 96.9 % | 27 % |
+| H.264 CRF 23 | 245 | 59.6 % | 56.7 % | 17.44 | 98.4 % | 25 % |
+| H.264 CRF 28 | 245 | 22.0 % | 12.7 % | 37.54 | 41.2 % | 14 % |
+
+Per subject, original video: S4 82.9, S17 91.4, S20 91.2, S23 100, S25 97.8.
+
+Pass rules (written before): raw within ±5 ≥ 95 % → **not met** (93.1 %); shown numbers ≥ 95 % with ≥ 70 % shown → met;
+at most 1 subject below 85 % → met (S4); MAE ≤ 3 BPM → met. Reading: on new people the method is about 4 points below the
+development figure. Quality light, all held-out conditions: within ±5 for good 97.3 %, fair 84.8 %, poor 42.3 %.
+
+![Per-subject accuracy, development vs held-out](assets/heldout_per_subject.png)
