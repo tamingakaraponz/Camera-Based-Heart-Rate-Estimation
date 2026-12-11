@@ -34,6 +34,8 @@ const lightDot = document.getElementById("light");
 const traceCanvas = document.getElementById("trace");
 const traceContext = traceCanvas.getContext("2d");
 const adviceText = document.getElementById("advice");
+const exportButton = document.getElementById("export");
+const clockText = document.getElementById("clock");
 const COMPRESSED_FILE_ADVICE = "ไฟล์นี้ถูกบีบอัด (.mp4/.webm) ซึ่งลบการเปลี่ยนสีเล็กๆ ของชีพจรทิ้ง ผลอาจคลาดเคลื่อนมาก แนะนำใช้กล้องสด หรือไฟล์ .avi ที่ไม่บีบอัด";
 const LOW_LIGHT_ADVICE = "แสงน้อยเกินไป เพิ่มแสงที่ใบหน้า เช่น หันหน้าเข้าหาหน้าต่างหรือโคมไฟ";
 let compressedSource = false;
@@ -60,6 +62,13 @@ let running = false;
 let generation = 0; // bumped on every restart so callbacks of an old source stop
 let cameraLockDone = false;
 const timing = { frames: 0, since: performance.now(), detectMs: 0, skinMs: 0 };
+
+// Log of the current run for the CSV download: one row per processed frame, with the
+// once-a-second reading attached to the frame that produced it.  Kept only in this tab.
+const LOG_LIMIT = 30 * 60 * 30; // about 30 minutes at 30 FPS
+let log = [];
+let logStart = null; // clock value of the first frame, so t_s starts at 0
+let logStartedAt = null; // wall-clock time of the first frame (ISO), to line up with a screen recording
 
 /** Analysis window picked on the page (seconds). Shorter = first number sooner but less accurate. */
 function chosenWindow() {
@@ -215,6 +224,61 @@ function updateStats() {
   }
 }
 
+function logFrame(clock, status, measurement, reading) {
+  if (logStart === null) {
+    logStart = clock;
+    logStartedAt = new Date().toISOString();
+  }
+  const t = clock - logStart;
+  clockText.textContent = `t = ${t.toFixed(1)} s`;
+  if (log.length >= LOG_LIMIT) return;
+  log.push({ t, status, rgb: measurement?.rgb ?? null, counts: measurement?.parts?.map((part) => part.count) ?? null,
+             detectMs: timing.detectMs, reading: reading ?? null });
+  exportButton.disabled = false;
+}
+
+const CSV_HEADER = ["t_s", "frame_status", "r", "g", "b", "n_forehead", "n_left_cheek", "n_right_cheek", "detect_ms",
+  "reading_status", "reason", "bpm_raw", "bpm_shown", "snr_db", "quality", "hidden", "skin_luma", "low_light"];
+
+function csvCell(value, digits) {
+  if (value === null || value === undefined || (typeof value === "number" && !Number.isFinite(value))) return "";
+  if (typeof value === "number") return digits === undefined ? String(value) : value.toFixed(digits);
+  const text = String(value);
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function buildCsv() {
+  const lines = [
+    `# iPPG web log; started ${logStartedAt}; window ${estimator.windowSeconds} s; ${navigator.userAgent.replace(/[\r\n]/g, " ")}`,
+    CSV_HEADER.join(","),
+  ];
+  for (const row of log) {
+    const r = row.reading;
+    const shown = r && r.status === "estimated" && !r.hidden ? r.displayBpm : null;
+    lines.push([
+      csvCell(row.t, 4), csvCell(row.status),
+      csvCell(row.rgb?.[0], 4), csvCell(row.rgb?.[1], 4), csvCell(row.rgb?.[2], 4),
+      csvCell(row.counts?.[0]), csvCell(row.counts?.[1]), csvCell(row.counts?.[2]), csvCell(row.detectMs, 1),
+      csvCell(r?.status), csvCell(r?.reason), csvCell(r?.bpm, 2), csvCell(shown, 2), csvCell(r?.snrDb, 2),
+      csvCell(r?.quality), csvCell(r ? (r.hidden ? 1 : 0) : null), csvCell(r?.skinLuma, 2), csvCell(r ? (r.lowLight ? 1 : 0) : null),
+    ].join(","));
+  }
+  return lines.join("\n") + "\n";
+}
+
+function downloadCsv() {
+  if (!log.length) return;
+  const blob = new Blob([buildCsv()], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `ippg_${(logStartedAt ?? new Date().toISOString()).replace(/[:.]/g, "-")}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /** Everything done for one picture that is already on the canvas: face, skin, estimator, drawing. */
 function processFrame(source, clock, timestampMs) {
   const polygons = detectRegions(source, canvas.width, canvas.height, timestampMs);
@@ -227,7 +291,8 @@ function processFrame(source, clock, timestampMs) {
   } else {
     setStatus("ไม่เจอใบหน้า มองกล้องตรงๆ");
   }
-  feedEstimator(clock, measurement?.rgb ?? null);
+  const reading = feedEstimator(clock, measurement?.rgb ?? null);
+  logFrame(clock, polygons ? measurement.status : "face_missing", measurement, reading);
   draw(polygons, measurement);
   updateStats();
   return { polygons, measurement };
@@ -266,6 +331,11 @@ function resetTracking() {
   showAdvice(false);
   lastTimestampMs = -1;
   cameraLockDone = false;
+  log = [];
+  logStart = null;
+  logStartedAt = null;
+  clockText.textContent = "t = 0.0 s";
+  exportButton.disabled = true;
 }
 
 async function run(startSource) {
@@ -355,6 +425,7 @@ stopButton.addEventListener("click", () => {
   document.body.classList.remove("live");
   setStatus("หยุดแล้ว กล้องปิดแล้ว");
 });
+exportButton.addEventListener("click", downloadCsv);
 fileInput.addEventListener("change", () => {
   const file = fileInput.files?.[0];
   if (!file) return;

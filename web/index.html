@@ -29,6 +29,7 @@
     <div class="controls">
       <button id="start" type="button">เริ่มใช้กล้อง</button>
       <button id="stop" class="secondary" type="button">หยุด</button>
+      <button id="export" class="secondary" type="button" disabled title="ดาวน์โหลดค่าสีผิวทุกเฟรมและค่าชีพจรทุกวินาทีเป็นไฟล์ CSV (สร้างในเครื่อง ไม่ส่งไปไหน)">ดาวน์โหลดข้อมูล (CSV)</button>
       <label class="file">หรือเลือกไฟล์วิดีโอ (แนะนำ .avi แบบไม่บีบอัด; .mp4 .webm อาจคลาดเคลื่อนมาก) <input id="file" type="file" accept="video/*,.avi"></label>
       <label class="file">ช่วงวัด
         <select id="window" title="สั้น = ได้ตัวเลขแรกเร็วขึ้น แต่แม่นน้อยลง">
@@ -44,6 +45,7 @@
     <section class="reading" aria-live="polite">
       <div id="light" class="light unknown" title="คุณภาพสัญญาณ"></div>
       <div class="value"><span id="bpm">--</span> <small>ครั้ง/นาที</small></div>
+      <div id="clock" class="clock" title="เวลาตั้งแต่เริ่ม ใช้เทียบกับคอลัมน์ t_s ในไฟล์ CSV">t = 0.0 s</div>
       <div id="quality" class="quality">รอข้อมูล (ต้องใช้ราว 11 วินาที)</div>
       <canvas id="trace" width="600" height="90" aria-label="คลื่นชีพจร 5 วินาทีล่าสุด"></canvas>
     </section>
