@@ -16,6 +16,18 @@ export const DISPLAY_EMA_ALPHA = 0.8;
 // its bpm but has displayBpm null and does not feed the EMA; after a whole window with nothing shown
 // the EMA restarts from the next shown value.
 export const HIDE_POOR = true;
+// "Too dark" hint: mean skin brightness (luma, 0-255) of the window below this.  From the dark copy of
+// the dev videos (40% light + sensor noise): skin luma 61-72 still measured well, Subject 24 at 50 dropped
+// to 62% within 5 BPM (docs/reports/user_guidance_note.md).  A hint only; re-check with a real webcam.
+export const LOW_LIGHT_LUMA = 60;
+
+/** Mean skin brightness (ITU-R BT.601 luma) of [r, g, b] colours. */
+export function skinLuma(colours) {
+  if (!colours.length) return NaN;
+  let sum = 0;
+  for (const [r, g, b] of colours) sum += 0.299 * r + 0.587 * g + 0.114 * b;
+  return sum / colours.length;
+}
 
 export class LiveEstimator {
   constructor({ windowSeconds = WINDOW_SECONDS, updateSeconds = UPDATE_SECONDS, maxGapSeconds = MAX_GAP_SECONDS, fps = ANALYSIS_FPS,
@@ -71,7 +83,7 @@ export class LiveEstimator {
 
   evaluate(now) {
     const { fps, windowSeconds } = this;
-    const reading = { timeS: now, status: "collecting", reason: "insufficient_history", bpm: null, displayBpm: null, hidden: false, snrDb: null,
+    const reading = { timeS: now, status: "collecting", reason: "insufficient_history", bpm: null, displayBpm: null, hidden: false, snrDb: null, skinLuma: null, lowLight: false,
                       quality: "unknown", fps, pulse: null, frequencies: null, power: null };
     const valid = this.items.filter((o) => o.rgb && now - windowSeconds < o.t && o.t <= now + 1e-9);
     if (this.firstValidTime !== null && now - this.firstValidTime >= windowSeconds - 1 / fps - 1e-8) {
@@ -87,7 +99,9 @@ export class LiveEstimator {
       } else {
         try {
           const result = analyseWindow(valid.map((o) => o.t), valid.map((o) => o.rgb), fps, { padFactor: this.padFactor });
+          const luma = skinLuma(valid.map((o) => o.rgb));
           Object.assign(reading, { status: "estimated", reason: "", bpm: result.bpm, snrDb: result.snrDb,
+                                   skinLuma: luma, lowLight: luma < LOW_LIGHT_LUMA,
                                    quality: result.quality, pulse: result.filtered, frequencies: result.frequencies,
                                    power: result.power, stages: result });
         } catch (error) {

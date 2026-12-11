@@ -128,6 +128,14 @@ footer {
   font-size: 0.95rem;
 }
 
+.advice {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 4px solid #f0be00;
+  background: #f0be0022;
+  border-radius: 6px;
+}
+
 .notice strong {
   display: block;
 }
