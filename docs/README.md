@@ -26,6 +26,8 @@ Most documents are in Thai. Links to `outputs/` point to generated results that 
 | [A1_WEB_PARITY_PLAN.md](plans/A1_WEB_PARITY_PLAN.md) | Web vs Python parity check |
 | [B2_TRACKING_PLAN.md](plans/B2_TRACKING_PLAN.md) | Peak tracking plan |
 | [B2_QUICK_IMPLEMENT.md](plans/B2_QUICK_IMPLEMENT.md) | Peak tracking quick-check guide |
+| [KNOWN_PROBLEMS.md](plans/KNOWN_PROBLEMS.md) | **Start here:** known problems (compression, low light, S14, EMA lag ...) with evidence and next ideas |
+| [PIPELINE_TODO.md](plans/PIPELINE_TODO.md) | Dec 2026 to-do and results |
 
 ## research/ — literature and ideas
 
