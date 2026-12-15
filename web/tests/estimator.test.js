@@ -100,7 +100,8 @@ test("displayed BPM is an EMA (0.6 new + 0.4 previous) and resets when estimates
 
 test("poor readings are hidden: bpm kept, displayBpm null, EMA not fed", () => {
   const noisy = (hidePoor) => {
-    const estimator = new LiveEstimator({ windowSeconds: 8, hidePoor });
+    // white noise of +-3 levels per frame would also count as movement; this test is about poor SNR only
+    const estimator = new LiveEstimator({ windowSeconds: 8, hidePoor, motion: false });
     return synthetic(75, 14, 30, 3).map(([t, rgb]) => estimator.push(t, rgb)).filter((r) => r && r.status === "estimated");
   };
   const hidden = noisy(true);
@@ -129,4 +130,41 @@ test("skin brightness and the low-light hint", async () => {
   const dark = synthetic(75, 13, 30, 0.02).map(([t, rgb]) => estimator.push(t, rgb.map((v) => v * 0.3)))
     .filter((r) => r && r.status === "estimated");
   assert.ok(dark.length > 0 && dark.every((r) => r.lowLight && r.skinLuma < LOW_LIGHT_LUMA));
+});
+
+test("movement: a colour step cuts the window, says motion, and the number comes back after ~4.5 s", () => {
+  const estimator = new LiveEstimator({ windowSeconds: 8 });
+  const stepAt = 15;
+  const readings = synthetic(75, 30).map(([t, rgb]) => {
+    const moved = t >= stepAt ? rgb.map((v, c) => v * [1.1, 1.05, 0.95][c]) : rgb; // new pose / light
+    const count = t >= stepAt ? 12000 : 10000;
+    return estimator.push(t, moved, count);
+  }).filter(Boolean);
+  const before = readings.filter((r) => r.timeS < stepAt);
+  const after = readings.filter((r) => r.timeS >= stepAt);
+  assert.ok(before.every((r) => r.status !== "estimated" || (!r.moving && !r.motionCut)));
+  assert.ok(after[0].moving && after[0].reason === "motion" && after[0].displayBpm === null);
+  const back = after.find((r) => r.status === "estimated" && !r.hidden);
+  assert.ok(back, "number comes back");
+  const delay = back.timeS - stepAt;
+  assert.ok(delay >= 4.5 - 1e-6 && delay < 6.5, `back after ${delay} s`);
+  assert.ok(back.motionCut && Math.abs(back.bpm - 75) < 3, `bpm ${back.bpm}`);
+  // once the step leaves the 8 s window, the full window is used again
+  assert.ok(!readings.at(-1).motionCut && Math.abs(readings.at(-1).bpm - 75) < 2);
+});
+
+test("movement detection off: same readings as before (no motion fields set)", () => {
+  const run = (motion) => {
+    const estimator = new LiveEstimator({ windowSeconds: 8, motion });
+    return synthetic(75, 20).map(([t, rgb]) => estimator.push(t, t >= 12 ? rgb.map((v) => v * 1.08) : rgb, 10000)).filter(Boolean);
+  };
+  const off = run(false);
+  assert.ok(off.every((r) => !r.moving && !r.motionCut));
+  assert.ok(run(true).some((r) => r.reason === "motion"));
+});
+
+test("steady skin-pixel count and clean colour never count as movement", () => {
+  const estimator = new LiveEstimator({ windowSeconds: 8 });
+  const readings = synthetic(75, 20, 30, 0.2).map(([t, rgb], i) => estimator.push(t, rgb, 10000 + (i % 7) * 50)).filter(Boolean);
+  assert.ok(readings.every((r) => !r.moving && !r.motionCut));
 });

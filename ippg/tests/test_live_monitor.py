@@ -165,7 +165,8 @@ class HidePoorTests(unittest.TestCase):
 
     def run_noise(self, hide_poor):
         config = core.IPPGConfig(show_preview=False, denoise="none")
-        estimator = live.LiveEstimator(config, window_s=8.0, fixed_fps=30.0, hide_poor=hide_poor)
+        # +-3 levels of white noise per frame would also count as movement; this test is about poor SNR only
+        estimator = live.LiveEstimator(config, window_s=8.0, fixed_fps=30.0, hide_poor=hide_poor, motion=False)
         times = np.arange(1, 30 * 14) / 30.0
         rgb = synthetic_rgb(times, 75.0, noise=3.0)  # noise far above the pulse
         readings = [r for t, v in zip(times, rgb) if (r := estimator.push(float(t), v)) is not None]
@@ -206,6 +207,41 @@ class HidePoorTests(unittest.TestCase):
         finally:
             live.evaluate = original
 
+
+
+
+class MotionTests(unittest.TestCase):
+    """Same rule and same scenario as web/tests/estimator.test.js."""
+
+    def replay(self, motion=True, step_at=15.0, seconds=30):
+        config = core.IPPGConfig(show_preview=False, denoise="none")
+        estimator = live.LiveEstimator(config, window_s=8.0, fixed_fps=30.0, motion=motion)
+        times = np.arange(1, 30 * seconds) / 30.0
+        rgb = synthetic_rgb(times, 75.0)
+        out = []
+        for t, v in zip(times, rgb):
+            moved = v * np.array([1.1, 1.05, 0.95]) if t >= step_at else v
+            r = estimator.push(float(t), moved, "valid", 12000 if t >= step_at else 10000)
+            if r is not None:
+                out.append(r)
+        return out
+
+    def test_step_cuts_window_and_number_comes_back(self):
+        readings = self.replay()
+        before = [r for r in readings if r.time_s < 15.0]
+        after = [r for r in readings if r.time_s >= 15.0]
+        self.assertTrue(all(not r.moving and not r.motion_cut for r in before))
+        self.assertTrue(after[0].moving and after[0].reason == "motion" and after[0].display_bpm is None)
+        back = next(r for r in after if r.status == "estimated" and not r.hidden)
+        self.assertGreaterEqual(back.time_s - 15.0, 4.5 - 1e-6)
+        self.assertLess(back.time_s - 15.0, 6.5)
+        self.assertTrue(back.motion_cut)
+        self.assertLess(abs(back.bpm - 75.0), 3.0)
+        self.assertFalse(readings[-1].motion_cut)
+        self.assertLess(abs(readings[-1].bpm - 75.0), 2.0)
+
+    def test_off(self):
+        self.assertTrue(all(not r.moving and not r.motion_cut for r in self.replay(motion=False)))
 
 if __name__ == "__main__":
     unittest.main()

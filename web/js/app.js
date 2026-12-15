@@ -50,7 +50,9 @@ const QUALITY_TEXT = {
 const UNAVAILABLE_TEXT = {
   input_gap: "ภาพขาดช่วง กำลังรอข้อมูลต่อเนื่อง",
   insufficient_recent_support: "ข้อมูลล่าสุดไม่พอ ลองนั่งนิ่งๆ ให้เห็นหน้าเต็ม",
+  motion: "ขยับอยู่ อยู่นิ่งๆ สักครู่ เดี๋ยวตัวเลขกลับมา",
 };
+const MOVING_TEXT = "ขยับอยู่ อยู่นิ่งๆ สักครู่";
 
 let fileset = null;
 let landmarker = null;
@@ -237,11 +239,16 @@ function draw(polygons, measurement = null) {
   }
 }
 
+/** Total skin pixels of the three regions (null when not measured); a jump means movement. */
+function skinPixelCount(measurement) {
+  return measurement?.rgb && measurement.parts ? measurement.parts.reduce((sum, part) => sum + part.count, 0) : null;
+}
+
 /** Feed one frame to the estimator; draw a new reading when one is due (about once a second). */
-function feedEstimator(timeSeconds, rgb) {
+function feedEstimator(timeSeconds, rgb, skinPixels = null) {
   if (!(timeSeconds > lastSampleTime)) return; // a player can report the same frame twice
   lastSampleTime = timeSeconds;
-  const reading = estimator.push(timeSeconds, rgb);
+  const reading = estimator.push(timeSeconds, rgb, skinPixels);
   if (reading) showReading(reading);
   return reading;
 }
@@ -260,7 +267,9 @@ function showReading(reading) {
   bpmText.textContent = estimated && !reading.hidden ? String(Math.round(reading.displayBpm ?? reading.bpm)) : "--";
   lightDot.className = `light ${reading.quality}`;
   showAdvice(estimated && reading.lowLight);
-  qualityText.textContent = estimated && reading.hidden
+  qualityText.textContent = reading.moving
+    ? MOVING_TEXT
+    : estimated && reading.hidden
     ? `สัญญาณไม่ดี${reading.lowLight ? "เพราะแสงน้อย" : ""} กำลังวัดใหม่ อยู่นิ่งๆ ในที่สว่าง (SNR ${reading.snrDb.toFixed(1)} dB)`
     : estimated
     ? `${QUALITY_TEXT[reading.quality]} (SNR ${reading.snrDb.toFixed(1)} dB)`
@@ -357,7 +366,7 @@ function processFrame(source, clock, timestampMs) {
   } else {
     setStatus("ไม่เจอใบหน้า มองกล้องตรงๆ");
   }
-  const reading = feedEstimator(clock, measurement?.rgb ?? null);
+  const reading = feedEstimator(clock, measurement?.rgb ?? null, skinPixelCount(measurement));
   logFrame(clock, polygons ? measurement.status : "face_missing", measurement, reading);
   draw(polygons, measurement);
   updateStats();
@@ -559,7 +568,7 @@ async function playVideo(url, fps, maxFrames, rate = 0.5) {
       drawFrame();
       const polygons = detectRegions(video, canvas.width, canvas.height, metadata.mediaTime * 1000);
       const measurement = polygons ? measureFrame(polygons, (k + 1) / fps) : null;
-      feedEstimator((k + 1) / fps, measurement?.rgb ?? null);
+      feedEstimator((k + 1) / fps, measurement?.rgb ?? null, skinPixelCount(measurement));
       draw(polygons, measurement);
       frames[k] = { polygons, status: measurement ? measurement.status : "face_missing", rgb: measurement?.rgb ?? null,
                     counts: measurement?.parts?.map((part) => part.count) ?? null };
