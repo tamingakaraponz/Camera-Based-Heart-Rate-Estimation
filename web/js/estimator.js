@@ -90,7 +90,10 @@ export class LiveEstimator {
       reading.status = "unavailable";
       reading.reason = "insufficient_recent_support";
     }
-    if (valid.length && valid[0].t <= now - windowSeconds + 1 / fps + 1e-8 && valid.length >= 2) {
+    // Start tolerance: a live camera's frames do not land on a 1/fps grid (iPhone: first frame up to
+    // ~0.05 s after the window start), so one-frame tolerance hid good readings.  Allow the same gap as
+    // between frames; a real hole at the start is still caught by the gap check below.
+    if (valid.length && valid[0].t <= now - windowSeconds + Math.max(1 / fps, this.maxGapSeconds) + 1e-8 && valid.length >= 2) {
       let gap = Math.max(valid[0].t - (now - windowSeconds), now - valid[valid.length - 1].t);
       for (let i = 1; i < valid.length; i += 1) gap = Math.max(gap, valid[i].t - valid[i - 1].t);
       if (gap > this.maxGapSeconds) {
